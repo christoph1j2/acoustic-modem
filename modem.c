@@ -10,7 +10,7 @@ void print_usage()
     fprintf(stderr, "\nUsage (modem.exe): \n");
     fprintf(stderr, "modem.exe [OPTIONS]\n");
     fprintf(stderr, "\nOptions:\n");
-    
+
     fprintf(stderr, "  -e <input-file>   Sets the modem into transmitter mode. Contents of <input-file> will be encoded into a .wav file. (Mutually exclusive with -d)\n");
     fprintf(stderr, "  -d <input-file>   Sets the modem into receiver mode. Contents of <input-file> will be decoded from a .wav file. (Mutually exclusive with -e)\n");
     fprintf(stderr, "  -o <path>         Specifies the path for the output file.\n");
@@ -19,7 +19,7 @@ void print_usage()
 int main(int argc, char *argv[])
 {
     int i;
-    char *output_file = NULL, *encode_file = NULL, *decode_file = NULL;
+    char *output_file_path = NULL, *encode_file_path = NULL, *decode_file_path = NULL;
 
     /* Sanity check */
     if (argc < 5)
@@ -35,7 +35,7 @@ int main(int argc, char *argv[])
         if (strcmp(argv[i], "-o") == 0)
         {
             if (i + 1 < argc)
-                output_file = argv[i++]; /* overwrite if -o already inputted */
+                output_file_path = argv[++i]; /* overwrite if -o already inputted */
             else
             {
                 fprintf(stderr, "Error: -o requires a file parameter.\n");
@@ -46,7 +46,7 @@ int main(int argc, char *argv[])
         else if (strcmp(argv[i], "-d") == 0)
         {
             if (i + 1 < argc)
-                decode_file = argv[i++]; /* overwrite if -d already inputted */
+                decode_file_path = argv[++i]; /* overwrite if -d already inputted */
             else
             {
                 fprintf(stderr, "Error: -d requires a file parameter.\n");
@@ -57,7 +57,7 @@ int main(int argc, char *argv[])
         else if (strcmp(argv[i], "-e") == 0)
         {
             if (i + 1 < argc)
-                encode_file = argv[i++]; /* overwrite if -e already inputted*/
+                encode_file_path = argv[++i]; /* overwrite if -e already inputted*/
             else
             {
                 fprintf(stderr, "Error: -e requires a file parameter.\n");
@@ -74,10 +74,30 @@ int main(int argc, char *argv[])
     }
 
     /* Validate required combinations */
-    if (output_file == NULL)
+    if (output_file_path == NULL) /* -o is required every time */
     {
-        
+        fprintf(stderr, "Error: -o is required. Please specify an output file.\n");
+        print_usage();
+        return 3;
     }
+    if (encode_file_path != NULL && decode_file_path != NULL) /* -e and -d are mutually exclusive */
+    {
+        fprintf(stderr, "Error: -e and -d are mutually exclusive. Please specify only one.\n");
+        print_usage();
+        return 3;
+    }
+    if (encode_file_path == NULL && decode_file_path == NULL) /* -e or -d is required */
+    {
+        fprintf(stderr, "Error: Either -e or -d is required. Please specify one.\n");
+        print_usage();
+        return 3;
+    }
+
+    /* Now decode/encode */
+    if (encode_file_path != NULL)
+        return encode_file(encode_file_path, output_file_path); /* Encode file */
+    /*else if (decode_file_path != NULL)*/
+    /*return decode_file(decode_file_path, output_file_path);*/ /* Decode file */
 
     return EXIT_SUCCESS;
 }
