@@ -1,54 +1,59 @@
 /* coding.c */
 
 #include "coding.h"
+#include "matrix.h"
+
+#define K 4 /* message length */
+#define N 7 /* codeword length */
 
 /**
- * Helper method to create matrices
+ * Create a codeword from a nibble
  */
-matrix *create_matrix(unsigned int rows, unsigned int cols)
+unsigned char *hamming_encode(unsigned char *nibble)
 {
-    matrix *new;
-    int i, j;
+    int row, col;
+    int sum;
+    unsigned char* codeword;
+
+    /* Statically set Generator Matrix for simplicity */
+    int G[K][N] = {
+        {1, 1, 1, 0, 0, 0, 0},
+        {1, 0, 0, 1, 1, 0, 0},
+        {0, 1, 0, 1, 0, 1, 0},
+        {1, 1, 0, 1, 0, 0, 1}
+    };
 
     /* Sanity check */
-    if (!rows || !cols)
-        return NULL;
+    if (!nibble)
+        return NULL;  
 
-    /* Memory alloc */
-    new = (matrix *)malloc(sizeof(matrix));
-    if (!new)
-        return NULL;
-
-    new->rows = rows;
-    new->cols = cols;
-    new->items = (int **)malloc(rows * sizeof(int *));
-    if (!(new->items))
+    /* Allocate memory for codeword */
+    codeword = (unsigned char *)malloc(N);
+    if (codeword == NULL)
     {
-        free(new);
+        fprintf(stderr, "Failed to allocate");
         return NULL;
     }
 
-    /* Setup Illife vectors */
-    for (i = 0; i < (int)rows; i++)
+
+    printf("\nNibble: 0b");
+    printf("%d%d%d%d", nibble[0], nibble[1], nibble[2], nibble[3]);
+
+    /* Multiply the message u with generator G (u*G)*/
+    for (col = 0; col < N; col++)
     {
-        new->items[i] = (int *)malloc(cols * sizeof(int));
-        if (!(new->items[i]))
+        sum = 0;
+        for (row = 0; row < K; row++)
         {
-            for (i--; i >= 0; i--)
-                free(new->items[i]);
-            free(new->items);
-            free(new);
-            return NULL;
+            sum ^= (nibble[row] & G[row][col]); /* Z_2 sum */
         }
+        codeword[col] = sum;
     }
 
-    /* Initialize matrix with zeroes */
-    for (i = 0; i < (int)rows; i++)
-        for (j = 0; j < (int)cols; j++)
-            new->items[i][j] = 0;
+    printf("\nEncoded nibble: 0b");
+    printf("%d%d%d%d%d%d%d", codeword[0], codeword[1], codeword[2], codeword[3], codeword[4], codeword[5], codeword[6]);
 
-    /* return */
-    return new;
+    return codeword;
 }
 
 /**
@@ -56,16 +61,34 @@ matrix *create_matrix(unsigned int rows, unsigned int cols)
  */
 unsigned char *construct_code(unsigned char *raw_bits, int raw_bits_length)
 {
-    int i, pos = 0;
-    unsigned char *encoded_bits, *nibble;
+    int i, j, pos = 0;
+    unsigned char *codeword;
+    matrix *encoded_bits;
 
     /* Sanity check */
     if (!raw_bits)
         return NULL;
 
-    for (i = 0; i < raw_bits_length; i++)
+    /* Initialize encoded_bits matrix */
+    encoded_bits = create_matrix(raw_bits_length / 4, N); /* hamming maps 4 bits to 7 bits */
+
+    /* Send nibbles for hamming encode */
+    for (i = 0; i < raw_bits_length / 4; i ++)
     {
-        printf("%d", raw_bits[i]);
+        /* Save codeword to encoded_bits matrix */
+        codeword = hamming_encode(&raw_bits[i*4]);
+        for (j = 0; j < 7; j++)
+            encoded_bits->items[i][j] = codeword[j];
+
+        /* Free codeword memory */
+        free(codeword);
+
     }
+    printf("\n------------------------");
     printf("\n");
+
+    /* Cleanup and return */
+    matrix_free(&encoded_bits);
+
+    return NULL;
 }

@@ -1,6 +1,6 @@
 CC=gcc
 EXE=modem.exe
-OBJS=modem.o encoder.o crc-32.o coding.o
+OBJS=modem.o encoder.o crc-32.o coding.o matrix.o
 CFLAGS=-Wall -Wextra -std=c89 -pedantic
 
 $(EXE): $(OBJS)
