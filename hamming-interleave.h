@@ -1,4 +1,4 @@
-/* coding.h */
+/* hamming-interleave.h */
 
 #ifndef __CODING_H__
 #define __CODING_H__
