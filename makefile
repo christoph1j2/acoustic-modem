@@ -1,7 +1,9 @@
 CC=gcc
 EXE=modem.exe
-OBJS=modem.o encoder.o crc-32.o hamming-interleave.o matrix.o
+OBJS=modem.o encoder.o crc-32.o hamming-interleave.o matrix.o dsp.o
 CFLAGS=-Wall -Wextra -std=c89 -pedantic
+
+.INTERMEDIATE: $(OBJS)
 
 $(EXE): $(OBJS)
 	$(CC) $(OBJS) -o $(EXE) $(CFLAGS)
