@@ -5,6 +5,7 @@
 
 #define K 4 /* message length */
 #define N 7 /* codeword length */
+#define B 8 /* interleaving block length */
 
 /**
  * Create a codeword from a nibble
@@ -57,11 +58,52 @@ unsigned char *hamming_encode(unsigned char *nibble)
 }
 
 /**
- * Interleave 8-codeword block 
+ * Helper method for calculating the encoded bits length after hamming from raw bits length
  */
-unsigned char *interleave_block(unsigned char *code_block)
+int get_encoded_bits_length(int raw_bits_length)
 {
+    int nibble_count = raw_bits_length / 4;
+    /* nibble count (4), but hamming made every nibble map 4->7, so we multiply nibble_count by 7 */
+    return nibble_count * N;
+}
 
+
+/**
+ * Interleave all 8-codeword blocks from encoded_bits matrix
+ * => return every 56 bit block concatenated as column major instead of row major 
+ */
+unsigned char *interleave_bits(matrix *encoded_bits, int nibble_count)
+{
+    int block, col, row, pos = 0, encoded_bits_length, block_count;
+    unsigned char* interleaved_bits;
+
+    encoded_bits_length = get_encoded_bits_length(nibble_count * 4); 
+    interleaved_bits = (unsigned char *)malloc(encoded_bits_length);
+    if (!interleaved_bits)
+    {
+        fprintf(stderr, "Failed to allocate");
+        return NULL;
+    }
+
+    block_count = nibble_count / B; /* every block contains 4B of data */
+    for (block = 0; block < block_count; block++) 
+    {
+        /* now transpose the matrix of encoded_bits by blocks of 8 and save to interleaved_bits */
+        printf("Block %d:\n", block);
+        for (col = 0; col < N; col++) /* every codeword is 7 bits */
+        {
+            for (row = 0; row < B; row++) /* block of 8 codewords */  
+            {
+                interleaved_bits[pos] = encoded_bits->items[row + block * B][col];
+                printf("%d",interleaved_bits[pos]);
+                pos++;
+            }
+        }
+        printf("\n");
+    }
+    printf("\n");
+
+    return interleaved_bits;
 }
 
 
@@ -70,7 +112,7 @@ unsigned char *interleave_block(unsigned char *code_block)
  */
 unsigned char *construct_code(unsigned char *raw_bits, int raw_bits_length)
 {
-    int i, j, k, nibble_count, block_count, encoded_bits_length, pos = 0;
+    int row, col, nibble_count;
     unsigned char *codeword;
     matrix *encoded_bits;
     unsigned char *interleaved_bits;
@@ -80,16 +122,16 @@ unsigned char *construct_code(unsigned char *raw_bits, int raw_bits_length)
         return NULL;
 
     /* Initialize encoded_bits matrix */
-    encoded_bits = create_matrix(raw_bits_length / 4, N); /* hamming maps 4 bits to 7 bits */
+    encoded_bits = create_matrix(raw_bits_length / K, N); /* hamming maps 4 bits to 7 bits */
 
     /* Send nibbles for hamming encode */
-    nibble_count = raw_bits_length / 4;
-    for (i = 0; i < nibble_count; i ++)
+    nibble_count = raw_bits_length / K;
+    for (row = 0; row < nibble_count; row++)
     {
         /* Save codeword to encoded_bits matrix */
-        codeword = hamming_encode(&raw_bits[i*4]);
-        for (j = 0; j < 7; j++)
-            encoded_bits->items[i][j] = codeword[j];
+        codeword = hamming_encode(&raw_bits[row * K]); /* send address of first bit in nibble */
+        for (col = 0; col < N; col++)
+            encoded_bits->items[row][col] = codeword[col];
 
         /* Free codeword memory */
         free(codeword);
@@ -97,33 +139,8 @@ unsigned char *construct_code(unsigned char *raw_bits, int raw_bits_length)
     printf("\n------------------------");
     printf("\n");
 
-    /* Send codeblocks for interleaving TODO: MOVE TO METHOD */
-    encoded_bits_length = raw_bits_length + (3 * raw_bits_length); /* original raw_bits_length, but hamming made every nibble map 4->7, so we add 3 extra bits X raw_bits_length */
-    interleaved_bits = (unsigned char *)malloc(encoded_bits_length);
-    if (!interleaved_bits)
-    {
-        fprintf(stderr, "Failed to allocate");
-        matrix_free(&encoded_bits);
-        return NULL;
-    }
-
-    block_count = raw_bits_length / 32; /* every block contains 4B of data */
-    for (i = 0; i < block_count; i++) 
-    {
-        /* now transpose the matrix of encoded_bits by blocks of 8 and save to interleaved_bits */
-        printf("Block %d:\n", i);
-        for (j = 0; j < 7; j++) /* every codeword is 7 bits */
-        {
-            for (k = 0; k < 8; k++) /* block of 8 codewords */  
-            {
-                interleaved_bits[pos] = encoded_bits->items[k + i*8][j];
-                printf("%d",interleaved_bits[pos]);
-                pos++;
-            }
-        }
-        printf("\n");
-    }
-    printf("\n");
+    /* Send codeblocks for interleaving */
+    interleaved_bits = interleave_bits(encoded_bits, nibble_count);
 
 
     /* Cleanup and return */

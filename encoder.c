@@ -1,7 +1,10 @@
 /* encoder.c */
 
+#include <string.h>
+
 #include "encoder.h"
 #include "crc-32.h"
+#include "hamming-interleave.h"
 
 /* Helper method to get total bit count */
 int get_raw_bits_length(int length)
@@ -38,6 +41,7 @@ unsigned char *extract_bits(unsigned char *data, int length)
 
     /* Now fill up the array */
     pos = 0; /* position in raw_bits */
+
     /* First loop over LENGTH */
     printf("\nLength: \n0b");
     for (bit = 31; bit >= 0; bit--)
@@ -46,6 +50,7 @@ unsigned char *extract_bits(unsigned char *data, int length)
         printf("%d", raw_bits[pos]);
         pos++;
     }
+    
     /* Then loop over DATA */
     printf("\nData: (%dB) \n0b", length);
     for (i = 0; i < length; i++)
@@ -57,6 +62,7 @@ unsigned char *extract_bits(unsigned char *data, int length)
             pos++;
         }
     }
+    
     /* Lastly loop over CRC */
     printf("\nCRC-32: \n0b");
     for (bit = 31; bit >= 0; bit--)
@@ -72,14 +78,21 @@ unsigned char *extract_bits(unsigned char *data, int length)
     return raw_bits;
 }
 
+unsigned char *create_frame(unsigned char *encoded_bits)
+{
+
+}
+
+
 /**
  * Method for encoding input file into output WAV file
  */
 int encode_file(char *in_path, char *out_path)
 {
     FILE *input, *output;
-    int data_length, c, i;
-    unsigned char *data, *raw_bits, *encoded_bits;
+    int data_length, encoded_bits_length, frame_length, c, i = 0, pos = 0;
+    unsigned char *data, *raw_bits, *encoded_bits, *frame;
+    unsigned short sync = 0x2DD4; /* 16 bit */
 
     /* Load input file */
     input = fopen(in_path, "rb");
@@ -111,7 +124,6 @@ int encode_file(char *in_path, char *out_path)
         return EXIT_FAILURE;
     }
 
-    i = 0;
     while (i < data_length && (c = getc(input)) != EOF)
     {
         data[i] = (char)c; /* save char as first byte */
@@ -128,14 +140,53 @@ int encode_file(char *in_path, char *out_path)
         fprintf(stderr, "Failed to allocate");
         return EXIT_FAILURE;
     }
+
     /* Hamming & interleave */
     encoded_bits = construct_code(raw_bits, get_raw_bits_length(data_length));
 
-    /* Sample */
+    printf("\n-----------------\n");
 
-    /* Construct final + cleanup */
+    /* Build the entire frame (w/ preamble & sync) TODO: move to function */
+    encoded_bits_length = (get_encoded_bits_length(get_raw_bits_length(data_length)));
+    frame_length = 32 + 16 + encoded_bits_length;
+    frame = (unsigned char *)malloc(frame_length);
+    if (!frame)
+    {
+        fprintf(stderr, "Failed to allocate");
+        return EXIT_FAILURE;
+    }
+    printf("Preamble: \n0b");
+    /* Put preamble into frame (32b) */
+    for (i = 0; i < 32; i++)
+    {
+        frame[pos] = i%2;
+        printf("%d", frame[pos]);
+        pos++;
+    }
+    printf("\nSync: \n0b");
+    /* Put sync into frame (16b) */
+    for (i = 15; i >= 0; i--)
+    {
+        frame[pos] = (sync >> i) & 1;
+        printf("%d", frame[pos]);
+        pos++;
+    }
+    /* Copy encoded bits into frame at pos */
+    memcpy(&frame[pos], encoded_bits, encoded_bits_length);
+    printf("\nFinal frame: \n0b");
+    for (i = 0; i < frame_length; i++)
+        printf("%d", frame[i]);
+
+    printf("\n-----------------\n");
+
+    /* Sample */
+    /* TODO new .c file (audio.c?) */
+
+    /* Save to WAV + cleanup */
 
     free(raw_bits);
     raw_bits = NULL;
+    free(encoded_bits);
+    encoded_bits = NULL;
     return EXIT_SUCCESS;
 }
