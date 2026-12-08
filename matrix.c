@@ -18,7 +18,7 @@ void matrix_free(matrix **pm)
 
 matrix *create_matrix(unsigned int rows, unsigned int cols)
 {
-    matrix *new;
+    matrix *new = NULL;
     int i, j;
 
     /* Sanity check */

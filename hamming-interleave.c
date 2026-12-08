@@ -14,7 +14,7 @@ unsigned char *hamming_encode(unsigned char *nibble)
 {
     int row, col;
     int sum;
-    unsigned char* codeword;
+    unsigned char* codeword = NULL;
 
     /* Statically set Generator Matrix for simplicity */
     int G[K][N] = {
@@ -75,7 +75,7 @@ int get_encoded_bits_length(int raw_bits_length)
 unsigned char *interleave_bits(matrix *encoded_bits, int nibble_count)
 {
     int block, col, row, pos = 0, encoded_bits_length, block_count;
-    unsigned char* interleaved_bits;
+    unsigned char* interleaved_bits = NULL;
 
     encoded_bits_length = get_encoded_bits_length(nibble_count * 4); 
     interleaved_bits = (unsigned char *)malloc(encoded_bits_length);
@@ -113,9 +113,9 @@ unsigned char *interleave_bits(matrix *encoded_bits, int nibble_count)
 unsigned char *construct_code(unsigned char *raw_bits, int raw_bits_length)
 {
     int row, col, nibble_count;
-    unsigned char *codeword;
-    matrix *encoded_bits;
-    unsigned char *interleaved_bits;
+    unsigned char *codeword = NULL;
+    matrix *encoded_bits = NULL;
+    unsigned char *interleaved_bits = NULL;
 
     /* Sanity check */
     if (!raw_bits)
@@ -123,6 +123,10 @@ unsigned char *construct_code(unsigned char *raw_bits, int raw_bits_length)
 
     /* Initialize encoded_bits matrix */
     encoded_bits = create_matrix(raw_bits_length / K, N); /* hamming maps 4 bits to 7 bits */
+    if (!encoded_bits)
+    {
+        return NULL;
+    }
 
     /* Send nibbles for hamming encode */
     nibble_count = raw_bits_length / K;
@@ -130,6 +134,11 @@ unsigned char *construct_code(unsigned char *raw_bits, int raw_bits_length)
     {
         /* Save codeword to encoded_bits matrix */
         codeword = hamming_encode(&raw_bits[row * K]); /* send address of first bit in nibble */
+        if (!codeword)
+        {
+            matrix_free(&encoded_bits);
+            return NULL;
+        }
         for (col = 0; col < N; col++)
             encoded_bits->items[row][col] = codeword[col];
 
@@ -141,7 +150,6 @@ unsigned char *construct_code(unsigned char *raw_bits, int raw_bits_length)
 
     /* Send codeblocks for interleaving */
     interleaved_bits = interleave_bits(encoded_bits, nibble_count);
-
 
     /* Cleanup and return */
     matrix_free(&encoded_bits);

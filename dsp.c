@@ -2,8 +2,13 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <math.h>
 #include "dsp.h"
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 
 #define AMPLITUDE 16383
 #define SAMPLE_RATE 44100
@@ -14,9 +19,11 @@
 
 short *sample_bits(unsigned char *bits, int frame_length)
 {
-    int i, total_samples;
+    int i, j, pos = 4410, total_samples;
     short tone_0[SAMPLES_PER_BIT], tone_1[SAMPLES_PER_BIT];
-    short *samples;
+    short *samples = NULL, *tone = NULL;
+
+    printf("%f", M_PI);
 
     /* Calculate samples for 0 & 1 and save into LUTs */
     for (i = 0; i < SAMPLES_PER_BIT; i++)
@@ -25,9 +32,25 @@ short *sample_bits(unsigned char *bits, int frame_length)
         tone_1[i] = AMPLITUDE * sin((2 * M_PI * FREQ_1 * i) / SAMPLE_RATE);
     }
 
-    /*  */
+    /* Allocate memory filled with 0 needed for samples from data frame (so we don't have to fill out the SILENT_SAMPLES) */
     total_samples = SILENT_SAMPLES + (frame_length * 441) + SILENT_SAMPLES;
     samples = calloc(total_samples, sizeof(short));
+    if (!samples)
+    {
+        fprintf(stderr, "Failed to allocate");
+        return NULL;
+    }
 
-    return 2;
+    /* Copy samples for 0 or 1 for every bit from data frame */
+    for (i = 0; i < frame_length; i++)
+    {
+        /* Determine whether bit at pos i is 1 or 0 */
+        tone = (bits[i] == 0) ? tone_0 : tone_1;
+
+        /* Copy the samples from specific LUT to samples at pos */
+        memcpy(&samples[pos], tone, SAMPLES_PER_BIT * sizeof(short));
+        pos += 441;
+    }
+
+    return samples;
 }
