@@ -25,6 +25,7 @@ short *sample_bits(unsigned char *bits, int frame_length)
         tone_1[i] = AMPLITUDE * sin((2 * M_PI * FREQ_1 * i) / SAMPLE_RATE);
     }
 
+    /*  */
     total_samples = SILENT_SAMPLES + (frame_length * 441) + SILENT_SAMPLES;
     samples = calloc(total_samples, sizeof(short));
 
