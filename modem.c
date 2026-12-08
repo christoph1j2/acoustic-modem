@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "encoder.h"
 
 /* Function to print the usage message */
 void print_usage()

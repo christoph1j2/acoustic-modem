@@ -17,11 +17,13 @@
 #define FREQ_1 1200
 #define SILENT_SAMPLES 4410
 
-short *sample_bits(unsigned char *bits, int frame_length)
+short *sample_bits(unsigned char *bits, int frame_length, int *sample_count)
 {
-    int i, j, pos = 4410, total_samples;
+    int i, pos = SILENT_SAMPLES, total_samples;
     short tone_0[SAMPLES_PER_BIT], tone_1[SAMPLES_PER_BIT];
     short *samples = NULL, *tone = NULL;
+
+    *sample_count = 2 * SILENT_SAMPLES; /* initialize sample_count at two times the SILENT_SAMPLE length */
 
     printf("%f", M_PI);
 
@@ -50,6 +52,7 @@ short *sample_bits(unsigned char *bits, int frame_length)
         /* Copy the samples from specific LUT to samples at pos */
         memcpy(&samples[pos], tone, SAMPLES_PER_BIT * sizeof(short));
         pos += 441;
+        *sample_count += 441;
     }
 
     return samples;

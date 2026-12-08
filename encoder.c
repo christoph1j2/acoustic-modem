@@ -6,6 +6,7 @@
 #include "crc-32.h"
 #include "hamming-interleave.h"
 #include "dsp.h"
+#include "wav-io.h"
 
 /* TODO: Replace magic numbers with DEFINE wherever possible */
 
@@ -130,8 +131,8 @@ unsigned char *create_frame(unsigned char *encoded_bits, int data_length)
  */
 int encode_file(char *in_path, char *out_path)
 {
-    FILE *input = NULL, *output = NULL;
-    int data_length, c, i = 0;
+    FILE *input = NULL;
+    int data_length, sample_count = 0, c, i = 0, wav_save;
     unsigned char *data = NULL, *raw_bits = NULL, *encoded_bits = NULL, *frame = NULL;
     short *samples = NULL;
 
@@ -208,7 +209,7 @@ int encode_file(char *in_path, char *out_path)
     };
 
     /* Sample */
-    samples = sample_bits(frame, 32 + 16 + get_encoded_bits_length(get_raw_bits_length(data_length)));
+    samples = sample_bits(frame, 32 + 16 + get_encoded_bits_length(get_raw_bits_length(data_length)), &sample_count);
     if (!samples)
     {
         free(raw_bits);     raw_bits     = NULL;
@@ -218,6 +219,7 @@ int encode_file(char *in_path, char *out_path)
     }
 
     /* Save to WAV + cleanup */
+    wav_save = wav_write(out_path, samples, sample_count);
 
     free(raw_bits);
     raw_bits = NULL;

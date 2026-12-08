@@ -22,11 +22,21 @@ int wav_write(const char *path, const short *samples, int sample_count)
     /* open output file after data init */
     if (!drwav_init_file_write(&wav, path, &format, NULL))
     {
-        /* TODO: PUT THIS INTO encoder.c WHEN THIS METHOD RETURNS 2 */
-        free(samples);
         fprintf(stderr, "Invalid output destination!\n");
         return 2;
     }
 
-    /* CONTINUE ... */
+    /* write the samples arr */
+    written = drwav_write_pcm_frames(&wav, (drwav_uint64)sample_count, samples); /* copies data from samples into data part of file */
+
+    /* finish header */
+    drwav_uninit(&wav);
+
+    if (written != (drwav_uint64)sample_count)
+    {
+        fprintf(stderr, "Invalid output destination!\n");
+        return 2;
+    }
+
+    return EXIT_SUCCESS;
 }
