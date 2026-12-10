@@ -54,7 +54,7 @@ unsigned char *extract_bits(unsigned char *data, int length)
         printf("%d", raw_bits[pos]);
         pos++;
     }
-    
+
     /* Then loop over DATA */
     printf("\nData: (%dB) \n0b", length);
     for (i = 0; i < length; i++)
@@ -66,7 +66,7 @@ unsigned char *extract_bits(unsigned char *data, int length)
             pos++;
         }
     }
-    
+
     /* Lastly loop over CRC */
     printf("\nCRC-32: \n0b");
     for (bit = 31; bit >= 0; bit--)
@@ -97,12 +97,12 @@ unsigned char *create_frame(unsigned char *encoded_bits, int data_length)
         fprintf(stderr, "Failed to allocate");
         return NULL;
     }
-    
+
     printf("Preamble: \n0b");
     /* Put preamble into frame (32b) */
     for (i = 0; i < 32; i++)
     {
-        frame[pos] = i%2;
+        frame[pos] = i % 2;
         printf("%d", frame[pos]);
         pos++;
     }
@@ -125,7 +125,6 @@ unsigned char *create_frame(unsigned char *encoded_bits, int data_length)
     return frame;
 }
 
-
 /**
  * Method for encoding input file into output WAV file
  */
@@ -137,7 +136,7 @@ int encode_file(char *in_path, char *out_path)
     short *samples = NULL;
 
     if (!in_path || !strlen(in_path))
-    { 
+    {
         fprintf(stderr, "Input file not found!\n");
         return 1;
     }
@@ -193,18 +192,21 @@ int encode_file(char *in_path, char *out_path)
     encoded_bits = construct_code(raw_bits, get_raw_bits_length(data_length));
     if (!encoded_bits)
     {
-        free(raw_bits); raw_bits = NULL;
+        free(raw_bits);
+        raw_bits = NULL;
         return EXIT_FAILURE;
-    }    
+    }
 
     printf("\n-----------------\n");
 
     /* Build the entire frame (w/ preamble & sync) */
     frame = create_frame(encoded_bits, data_length);
-    if (!frame) 
+    if (!frame)
     {
-        free(raw_bits);     raw_bits     = NULL;
-        free(encoded_bits); encoded_bits = NULL;
+        free(raw_bits);
+        raw_bits = NULL;
+        free(encoded_bits);
+        encoded_bits = NULL;
         return EXIT_FAILURE;
     };
 
@@ -212,14 +214,20 @@ int encode_file(char *in_path, char *out_path)
     samples = sample_bits(frame, 32 + 16 + get_encoded_bits_length(get_raw_bits_length(data_length)), &sample_count);
     if (!samples)
     {
-        free(raw_bits);     raw_bits     = NULL;
-        free(encoded_bits); encoded_bits = NULL;
-        free(frame);        frame        = NULL;
+        free(raw_bits);
+        raw_bits = NULL;
+        free(encoded_bits);
+        encoded_bits = NULL;
+        free(frame);
+        frame = NULL;
         return EXIT_FAILURE;
     }
 
     /* Save to WAV + cleanup */
     wav_save = wav_write(out_path, samples, sample_count);
+
+    /* TODO: RETURN CORRECT VALUES BEFORE CONTINUING TO PHASE 2 */
+
     free(raw_bits);
     raw_bits = NULL;
     free(encoded_bits);
