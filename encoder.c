@@ -220,7 +220,6 @@ int encode_file(char *in_path, char *out_path)
 
     /* Save to WAV + cleanup */
     wav_save = wav_write(out_path, samples, sample_count);
-
     free(raw_bits);
     raw_bits = NULL;
     free(encoded_bits);
@@ -229,5 +228,9 @@ int encode_file(char *in_path, char *out_path)
     frame = NULL;
     free(samples);
     samples = NULL;
-    return EXIT_SUCCESS;
+    if (!wav_save)
+        return EXIT_SUCCESS;
+    else
+        return EXIT_FAILURE;
+
 }
