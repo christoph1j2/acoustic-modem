@@ -17,6 +17,7 @@
 #define FREQ_1 1200
 #define SILENT_SAMPLES 4410
 
+/* Transmitter */
 short *sample_bits(unsigned char *bits, int frame_length, int *sample_count)
 {
     int i, pos = SILENT_SAMPLES, total_samples;
@@ -56,4 +57,33 @@ short *sample_bits(unsigned char *bits, int frame_length, int *sample_count)
     }
 
     return samples;
+}
+
+/* Receiver */
+
+double goertzel_energy(const short *samples, int sample_count, double coeff)
+{
+    double s_0 = 0.0;
+    double s_1 = 0.0;
+    double s_2 = 0.0;
+    int i;
+
+    for (i = 0; i < sample_count; i++)
+    {
+        s_0 = (double) samples[i] + coeff * s_1 - s_2;
+        s_2 = s_1;
+        s_1 = s_0;
+    }
+
+    return (s_1 * s_1) + (s_2 * s_2) - (coeff * s_1 * s_2);
+}
+
+int decode_bit_at(const short *window_start, double coeff_zero, double coeff_one)
+{
+    /* Calculate energy of either bit */
+    double e_zero = goertzel_energy(window_start, SAMPLES_PER_BIT, coeff_zero);
+    double e_one  = goertzel_energy(window_start, SAMPLES_PER_BIT, coeff_one);
+
+    /* Return one with greater energy */
+    return (e_one > e_zero) ? 1 : 0;
 }

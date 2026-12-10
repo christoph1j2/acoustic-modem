@@ -40,3 +40,58 @@ int wav_write(const char *path, const short *samples, int sample_count)
 
     return EXIT_SUCCESS;
 }
+
+int wav_read(const char *path, short **out_samples, int *out_count)
+{
+    drwav        wav;
+    short       *buffer;
+    drwav_uint64 frames_read;
+
+    if (!drwav_init_file(&wav, path, NULL)) /* is valid wav? */
+    {
+        fprintf(stderr, "Invalid WAV file!\n");
+        return 11;
+    }
+
+    if (!wav.totalPCMFrameCount) /* wav empty? if so - invalid wav */
+    {
+        drwav_uninit(&wav);
+        fprintf(stderr, "Invalid WAV file!\n");
+        return 11;
+    }
+
+    /* check params (table 1 in project assignment) */
+    if (wav.translatedFormatTag != DR_WAVE_FORMAT_PCM ||
+        wav.channels            != 1 ||
+        wav.sampleRate          != 44100 ||
+        wav.bitsPerSample       != 16)
+        {
+            drwav_uninit(&wav);
+            fprintf(stderr, "Unsupported WAV format!\n");
+            return 10;
+        }
+
+
+    buffer = (short *)malloc(wav.totalPCMFrameCount * sizeof(short));
+    if (!buffer)
+    {
+        drwav_uninit(&wav);
+        fprintf(stderr, "Invalid WAV file!\n");
+        return 11;
+    }
+
+    frames_read = drwav_read_pcm_frames_s16(&wav, wav.totalPCMFrameCount, buffer);
+    drwav_uninit(&wav);
+
+    if (!frames_read) /* 0 frames read */
+    {
+        free(buffer);
+        fprintf(stderr, "Invalid WAV file!\n");
+        return 11;
+    }
+
+    *out_samples = buffer;
+    *out_count = (int)frames_read;
+    
+    return EXIT_SUCCESS;
+}

@@ -135,9 +135,15 @@ int encode_file(char *in_path, char *out_path)
     unsigned char *data = NULL, *raw_bits = NULL, *encoded_bits = NULL, *frame = NULL;
     short *samples = NULL;
 
+    /* Sanity check */
     if (!in_path || !strlen(in_path))
     {
         fprintf(stderr, "Input file not found!\n");
+        return 1;
+    }
+    if (!out_path || !strlen(out_path))
+    {
+        fprintf(stderr, "Output file not found!\n");
         return 1;
     }
 
@@ -226,8 +232,6 @@ int encode_file(char *in_path, char *out_path)
     /* Save to WAV + cleanup */
     wav_save = wav_write(out_path, samples, sample_count);
 
-    /* TODO: RETURN CORRECT VALUES BEFORE CONTINUING TO PHASE 2 */
-
     free(raw_bits);
     raw_bits = NULL;
     free(encoded_bits);
@@ -236,6 +240,7 @@ int encode_file(char *in_path, char *out_path)
     frame = NULL;
     free(samples);
     samples = NULL;
+
     if (!wav_save)
         return EXIT_SUCCESS;
     else

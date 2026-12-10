@@ -97,8 +97,8 @@ int main(int argc, char *argv[])
     /* Now decode/encode */
     if (encode_file_path != NULL)
         return encode_file(encode_file_path, output_file_path); /* Encode file */
-    /*else if (decode_file_path != NULL)*/
-    /*return decode_file(decode_file_path, output_file_path);*/ /* Decode file */
+    else if (decode_file_path != NULL)
+        return decode_file(decode_file_path, output_file_path); /* Decode file */
 
-    return EXIT_SUCCESS;
+    return EXIT_FAILURE;
 }
