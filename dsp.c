@@ -60,6 +60,12 @@ short *sample_bits(unsigned char *bits, int frame_length, int *sample_count)
 }
 
 /* Receiver */
+double goertzel_coeff(double target_freq)
+{
+    double omega = (2.0 * M_PI * target_freq) / SAMPLE_RATE;
+
+    return 2.0 * cos(omega);
+}
 
 double goertzel_energy(const short *samples, int sample_count, double coeff)
 {
