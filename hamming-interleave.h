@@ -5,6 +5,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "matrix.h"
 
 /* Transmitter */
@@ -17,7 +18,8 @@ unsigned char *interleave_bits(matrix *encoded_bits, int nibble_count); /* Inter
 int get_encoded_bits_length(int raw_bits_length); /* returns the final encoded bits length after hamming + interleaving */
 
 /* Receiver */
-unsigned char *deinterleave_bits(); /* TODO */
-unsigned char *hamming_decode(); /* TODO */
+unsigned char *deconstruct_code(matrix *extracted_bits);
+unsigned char *deinterleave_bits(matrix *extracted_bits, int *count);
+unsigned char *hamming_decode(unsigned char *codeword);
 
 #endif

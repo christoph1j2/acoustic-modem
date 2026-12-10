@@ -3,9 +3,27 @@
 #include "hamming-interleave.h"
 #include "matrix.h"
 
-#define K 4 /* message length */
+#define K 4 /* message length / data bit count */
 #define N 7 /* codeword length */
 #define B 8 /* interleaving block length */
+#define P 3 /* parity bit count */
+
+/* Statically set Generator Matrix for simplicity */
+const int G[K][N] = {
+    {1, 1, 1, 0, 0, 0, 0},
+    {1, 0, 0, 1, 1, 0, 0},
+    {0, 1, 0, 1, 0, 1, 0},
+    {1, 1, 0, 1, 0, 0, 1}
+};
+
+/* Statically set Parity-check matrix for simplicity */
+const int H[P][N] = {
+    {1, 0, 1, 0, 1, 0, 1},
+    {0, 1, 1, 0, 0, 1, 1},
+    {0, 0, 0, 1, 1, 1, 1}
+};
+
+/* ### TRANSMITTER FUNCTIONS ### */
 
 /**
  * Create a codeword from a nibble
@@ -15,14 +33,6 @@ unsigned char *hamming_encode(unsigned char *nibble)
     int row, col;
     int sum;
     unsigned char* codeword = NULL;
-
-    /* Statically set Generator Matrix for simplicity */
-    int G[K][N] = {
-        {1, 1, 1, 0, 0, 0, 0},
-        {1, 0, 0, 1, 1, 0, 0},
-        {0, 1, 0, 1, 0, 1, 0},
-        {1, 1, 0, 1, 0, 0, 1}
-    };
 
     /* Sanity check */
     if (!nibble)
@@ -155,4 +165,63 @@ unsigned char *construct_code(unsigned char *raw_bits, int raw_bits_length)
     matrix_free(&encoded_bits);
 
     return interleaved_bits;
+}
+
+/* ### RECEIVER FUNCTIONS ### */
+unsigned char *deinterleave_bits(matrix *extracted_bits, int *count)
+{
+    unsigned char* deinterleaved_bits = NULL;
+    int row, col, pos;
+
+    /* Sanity check */
+    if (!extracted_bits)
+        return NULL;
+
+    /* Deinterleave bits (col major passthrough ... matrix transpose) */
+    for (col = 0; col < N; col++)
+    {
+        for (row = 0; row < B; row++)
+        {
+            deinterleaved_bits[pos] = extracted_bits->items[row][col];
+            pos++;
+        }
+        *count++;
+    }
+
+    return deinterleaved_bits;
+}
+
+
+unsigned char *hamming_decode(unsigned char *codeword)
+{
+    /* Sanity check */
+    if (!codeword)
+        return NULL;
+
+    /* TODO FINISH */
+}
+
+unsigned char *deconstruct_code(matrix *extracted_bits)
+{
+    unsigned char* deinterleaved_bits = NULL, *decoded_bits = NULL, *decoded_message = NULL;
+    int pos = 0, i, j, codeword_count = 0;
+
+    /* Sanity check */
+    if (!extracted_bits)
+        return NULL;
+
+    /* Deinterleave matrix */
+    deinterleaved_bits = deinterleave_bits(extracted_bits, &codeword_count);
+
+    decoded_bits = (unsigned char *)malloc((K * codeword_count) / N);
+    if (!decoded_bits)
+        return NULL;
+
+    /* Decode and fix via syndrome */
+    for (i = 0; i < codeword_count * N; i += N)
+    {
+        decoded_message = hamming_decode(&deinterleaved_bits[i]);
+        memcpy(&decoded_bits[pos], decoded_message, K);
+        /* TODO:  */
+    }
 }

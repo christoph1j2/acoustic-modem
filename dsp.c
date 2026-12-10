@@ -84,8 +84,10 @@ double goertzel_energy(const short *samples, int sample_count, double coeff)
     return (s_1 * s_1) + (s_2 * s_2) - (coeff * s_1 * s_2);
 }
 
-int decode_bit_at(const short *window_start, double coeff_zero, double coeff_one)
+int decode_bit_at(const short *window_start)
 {
+    double coeff_zero = goertzel_coeff(FREQ_0), coeff_one = goertzel_coeff(FREQ_1);
+
     /* Calculate energy of either bit */
     double e_zero = goertzel_energy(window_start, SAMPLES_PER_BIT, coeff_zero);
     double e_one  = goertzel_energy(window_start, SAMPLES_PER_BIT, coeff_one);
