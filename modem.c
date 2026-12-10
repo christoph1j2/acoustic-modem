@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "encoder.h"
+#include "decoder.h"
 
 /* Function to print the usage message */
 void print_usage()
