@@ -37,7 +37,10 @@ int main(int argc, char *argv[])
         if (strcmp(argv[i], "-o") == 0)
         {
             if (i + 1 < argc)
-                output_file_path = argv[++i]; /* overwrite if -o already inputted */
+            {
+                i++;
+                output_file_path = argv[i]; /* overwrite if -o already inputted */
+            }
             else
             {
                 fprintf(stderr, "Error: -o requires a file parameter.\n");
@@ -48,7 +51,10 @@ int main(int argc, char *argv[])
         else if (strcmp(argv[i], "-d") == 0)
         {
             if (i + 1 < argc)
-                decode_file_path = argv[++i]; /* overwrite if -d already inputted */
+            {
+                i++;
+                decode_file_path = argv[i]; /* overwrite if -d already inputted */
+            }
             else
             {
                 fprintf(stderr, "Error: -d requires a file parameter.\n");
@@ -59,7 +65,10 @@ int main(int argc, char *argv[])
         else if (strcmp(argv[i], "-e") == 0)
         {
             if (i + 1 < argc)
-                encode_file_path = argv[++i]; /* overwrite if -e already inputted*/
+            {
+                i++;
+                encode_file_path = argv[i]; /* overwrite if -e already inputted*/
+            }
             else
             {
                 fprintf(stderr, "Error: -e requires a file parameter.\n");

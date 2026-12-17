@@ -177,7 +177,7 @@ unsigned char *deinterleave_bits(matrix *extracted_bits, int *count)
     if (!deinterleaved_bits)
         return NULL;
 
-    /* Deinterleave bits (col major passthrough ... matrix transpose) */
+    /* Deinterleave bits (matrix transpose) */
     for (row = 0; row < B; row++)
     {
         for (col = 0; col < N; col++)
@@ -188,7 +188,7 @@ unsigned char *deinterleave_bits(matrix *extracted_bits, int *count)
         (*count)++;
     }
 
-    (*count)++;
+    /*(*count)++;*/
     return deinterleaved_bits;
 }
 
@@ -254,6 +254,10 @@ unsigned char *deconstruct_code(matrix *extracted_bits)
 
     /* Deinterleave matrix */
     deinterleaved_bits = deinterleave_bits(extracted_bits, &codeword_count);
+    if (!deinterleaved_bits)
+    {
+        return NULL;
+    }
 
     /* Allocate memory for decoded bits */
     decoded_bits = (unsigned char *)malloc(K * codeword_count);

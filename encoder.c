@@ -160,7 +160,7 @@ int encode_file(char *in_path, char *out_path)
     /* Check file size */
     fseek(input, 0L, SEEK_END);
     data_length = ftell(input);
-    if (data_length == 0 || data_length > 4096)
+    if (data_length <= 0 || data_length > 4096)
     {
         fprintf(stderr, "Invalid input size!\n");
         fclose(input);
