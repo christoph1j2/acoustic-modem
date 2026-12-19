@@ -30,8 +30,6 @@ short *sample_bits(unsigned char *bits, int frame_length, int *sample_count)
 
     *sample_count = 2 * SILENT_SAMPLES; /* initialize sample_count at two times the SILENT_SAMPLE length */
 
-    printf("%f", M_PI);
-
     /* Calculate samples for 0 & 1 and save into LUTs */
     for (i = 0; i < SAMPLES_PER_BIT; i++)
     {

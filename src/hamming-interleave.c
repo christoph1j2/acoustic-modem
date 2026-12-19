@@ -44,9 +44,6 @@ unsigned char *hamming_encode(unsigned char *nibble)
         return NULL;
     }
 
-    printf("\nNibble: 0b");
-    printf("%d%d%d%d", nibble[0], nibble[1], nibble[2], nibble[3]);
-
     /* Multiply the message u with generator G (u*G)*/
     for (col = 0; col < N; col++)
     {
@@ -57,9 +54,6 @@ unsigned char *hamming_encode(unsigned char *nibble)
         }
         codeword[col] = sum;
     }
-
-    printf("\nEncoded nibble: 0b");
-    printf("%d%d%d%d%d%d%d", codeword[0], codeword[1], codeword[2], codeword[3], codeword[4], codeword[5], codeword[6]);
 
     return codeword;
 }
@@ -95,19 +89,15 @@ unsigned char *interleave_bits(matrix *encoded_bits, int nibble_count)
     for (block = 0; block < block_count; block++)
     {
         /* now transpose the matrix of encoded_bits by blocks of 8 and save to interleaved_bits */
-        printf("Block %d:\n", block);
         for (col = 0; col < N; col++) /* every codeword is 7 bits */
         {
             for (row = 0; row < B; row++) /* block of 8 codewords */
             {
                 interleaved_bits[pos] = encoded_bits->items[row + block * B][col];
-                printf("%d", interleaved_bits[pos]);
                 pos++;
             }
         }
-        printf("\n");
     }
-    printf("\n");
 
     return interleaved_bits;
 }
@@ -150,8 +140,6 @@ unsigned char *construct_code(unsigned char *raw_bits, int raw_bits_length)
         /* Free codeword memory */
         free(codeword);
     }
-    printf("\n------------------------");
-    printf("\n");
 
     /* Send codeblocks for interleaving */
     interleaved_bits = interleave_bits(encoded_bits, nibble_count);

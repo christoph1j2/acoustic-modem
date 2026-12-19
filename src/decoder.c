@@ -286,11 +286,9 @@ int decode_file(char *in_path, char *out_path)
         free(samples);
         return 20;
     }
-    printf("Preamble found @ sample: %d\n", pos);
 
     /* Add preamble samples count to pos */
     pos += PREAMBLE_SYNC_BIT_COUNT * SAMPLES_PER_BIT;
-    printf("Encoded message starts @ sample: %d\n", pos);
 
     /* Start reading */
     /* Goertzel first 8x7 block (-> extract length)
@@ -314,7 +312,6 @@ int decode_file(char *in_path, char *out_path)
 
     /* Extract length from first block */
     data_length = extract_length(samples, &pos);
-    printf("SIZE: %d\n", data_length);
     if (data_length < 1 || data_length > 4096) /* Check if empty or if it exceeds max size */
     {
         fprintf(stderr, "Corrupted data!\n");
@@ -324,7 +321,6 @@ int decode_file(char *in_path, char *out_path)
 
     /* Check if there are enough samples left in samples (since recordxing could be cut off ) */
     block_count = (4 + data_length + 4 + 3) / 4;
-    printf("Block count: %d\nSample count: %d\nSamples needed: %d\n", block_count, sample_count, block_count * SAMPLES_PER_BIT * 56);
     if (sample_count < pos + (block_count - 1) * 56 * SAMPLES_PER_BIT)
     {
         fprintf(stderr, "Corrupted data!\n");
@@ -339,11 +335,9 @@ int decode_file(char *in_path, char *out_path)
         free(samples);
         return EXIT_FAILURE;
     }
-    printf("CRC32 from last block: %lu\n", crc32_extr);
 
     /* From extracted data we take `data_length` B of data, calculate their crc-32 & compare with the 4B crc-32 from last block of extracted_data */
     crc32 = calculate_crc32(extracted_data, data_length);
-    printf("CRC32 from data: %lu\n", crc32);
 
     if (crc32 != crc32_extr)
     {
