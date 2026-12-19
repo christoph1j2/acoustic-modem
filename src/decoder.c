@@ -8,46 +8,121 @@
 #include "dsp.h"
 #include "matrix.h"
 #include "hamming-interleave.h"
+#include "crc-32.h"
 
 #define SAMPLES_PER_BIT 441
 #define PREAMBLE_SYNC_BIT_COUNT 48
+#define PREAMBLE_BIT_COUNT 32
+#define SYNC_BIT_COUNT 16
 
-void find_preamble(short *samples, int sample_count, int *pos)
+double score_preamble_at(const short *samples, int pos, const int preamble_template[], const int sync_template[])
 {
-    int i, j, matches = 0, best_matches = 0, best_pos = 0;
+    int i;
+    double score = 0.0, diff;
 
-    /* Template to find preamble + sync */
-    int sync_template[PREAMBLE_SYNC_BIT_COUNT] = {
+    /* preamble */
+    for (i = 0; i < PREAMBLE_BIT_COUNT; i++)
+    {
+        diff = bit_energy_diff(&samples[pos + i * SAMPLES_PER_BIT]);
+        score += (preamble_template[i] == 1) ? diff : -diff;
+    }
+
+    /* sync */
+    for (i = 0; i < SYNC_BIT_COUNT; i++)
+    {
+        diff = bit_energy_diff(&samples[pos + (i + PREAMBLE_BIT_COUNT) * SAMPLES_PER_BIT]);
+        score += (sync_template[i] == 1) ? diff : -diff;
+    }
+
+    return score;
+}
+
+int find_preamble(short *samples, int sample_count)
+{
+    int j, pos = 0, found = 0, sync_miss, pre_miss, best_pos = 0, start_idx = 0, end_idx = 0;
+    double score = 0.0, best_score = 0.0;
+
+    /* Template for preamble */
+    const int preamble_template[PREAMBLE_BIT_COUNT] = 
+    {
         /* Preamble 32 bits */
         0, 1, 0, 1, 0, 1, 0, 1,
         0, 1, 0, 1, 0, 1, 0, 1,
         0, 1, 0, 1, 0, 1, 0, 1,
         0, 1, 0, 1, 0, 1, 0, 1,
+    };
+
+    /* Template to find sync */
+    const int sync_template[SYNC_BIT_COUNT] =
+    {
         /* Sync 16 bits */
         0, 0, 1, 0, 1, 1, 0, 1,
-        1, 1, 0, 1, 0, 1, 0, 0};
+        1, 1, 0, 1, 0, 1, 0, 0
+    };
 
-    for (*pos = 0; *pos + PREAMBLE_SYNC_BIT_COUNT * SAMPLES_PER_BIT <= sample_count; (*pos)++)
+    /* Find sync */
+    /* Rough sample by jumping by 49 samples */
+    for (pos = 0; pos + PREAMBLE_SYNC_BIT_COUNT * SAMPLES_PER_BIT <= sample_count; pos += 49)
     {
-        matches = 0;
-        for (j = 0; j < PREAMBLE_SYNC_BIT_COUNT; j++)
-        {
-            if (decode_bit_at(&samples[*pos + j * SAMPLES_PER_BIT]) == sync_template[j])
-                matches++;
+        sync_miss = 0;
+        pre_miss = 0;
 
-            if (matches == PREAMBLE_SYNC_BIT_COUNT)
-            {
-                return;
-            }
-        }
-        if (matches > best_matches)
+        /* Loop over sync template */
+        for (j = 0; j < SYNC_BIT_COUNT; j++)
         {
-            best_matches = matches;
-            best_pos = *pos;
+            /* increment sync_miss if bit doesnt align with bit in sync_template */
+            if (decode_bit_at(&samples[pos + (j + PREAMBLE_BIT_COUNT) * SAMPLES_PER_BIT]) != sync_template[j]) /* read bits AFTER preamble, so j + PREAMBLE_BIT_COUNT */
+                sync_miss++;
+
+            if (sync_miss > 2) break; /* break if sync miss is greater than 2 */
+        }
+        if (sync_miss > 2) continue; /* we dont care about preamble, if there are more than 2 wrong bits in sync */
+
+        /* Loop over preamble template */
+        for (j = 0; j < PREAMBLE_BIT_COUNT; j++)
+        {
+            /* increment pre_miss if bit doesnt align with bit in preamble_template */
+            if (decode_bit_at(&samples[pos + j * SAMPLES_PER_BIT]) != preamble_template[j])
+                pre_miss++;
+
+            if (pre_miss > 4) break; /* break if preamble miss is greater than 2 */
+        }
+        if (pre_miss > 4) continue; /* we cant continue if preamble has more than 4 wrong bits */
+
+        /* Calculate score of position that got through both for loops */
+        score = score_preamble_at(samples, pos, preamble_template, sync_template);
+        /* if score is greater than last best score, save pos as best, score as best and found flag to 1*/
+        if (score > best_score)
+        {
+            best_score = score;
+            best_pos = pos;
+            found = 1;
+        }
+    }
+    /* If found flag has never been set, return -1 (no signal detected) */
+    if (!found) return -1;
+
+    /* Soft sample around best_pos (+-49) */
+    start_idx = (best_pos - 49 < 0) ? 0 : best_pos - 49;
+    end_idx   = (best_pos + 49 + PREAMBLE_SYNC_BIT_COUNT * SAMPLES_PER_BIT > sample_count)
+                ? sample_count - PREAMBLE_SYNC_BIT_COUNT * SAMPLES_PER_BIT
+                : best_pos + 49;
+
+    best_score = 0;
+    score = 0;
+    for (pos = start_idx; pos < end_idx; pos++)
+    {
+        /* Calculate score of position that got through both for loops */
+        score = score_preamble_at(samples, pos, preamble_template, sync_template);
+        /* if score is greater than last best score, save pos as best, score as best and found flag to 1*/
+        if (score > best_score)
+        {
+            best_score = score;
+            best_pos = pos;
         }
     }
 
-    *pos = best_pos;
+    return best_pos;
 }
 
 int extract_length(short *samples, int *pos)
@@ -91,11 +166,65 @@ int extract_length(short *samples, int *pos)
     return size;
 }
 
+unsigned char *extract_data(short *samples, int block_count, int data_length, int *pos, unsigned long *crc)
+{
+    unsigned char *decoded_bits = NULL, *data = NULL, byte;
+    int i, bit = 0, block, row, row_count = block_count * 8, col;
+    matrix *extracted_bits = NULL;
+
+    /* Sanity check */
+    if (!samples) return NULL;
+
+    /* initialize the matrix */
+    extracted_bits = create_matrix(row_count, 7);
+    if (!extracted_bits)
+        return NULL;
+
+    /* Save bits into matrix */
+    for (block = 0; block < block_count; block++) /* Loop over a block */
+        for (col = 0; col < 7; col++) /* Loop over the 7 bits */
+            for (row = 0; row < 8; row++) /* Loop over 8 codewords */
+            {
+                /* Save decoded bit on position block * 8 + row */
+                bit = decode_bit_at(&samples[*pos]);
+                extracted_bits->items[block * 8 + row][col] = (bit < 0) ? 0 : bit;
+                (*pos) += SAMPLES_PER_BIT;
+            }
+
+    /* Decode the bits */
+    decoded_bits = deconstruct_code(extracted_bits);
+
+    /* Pack data_length bytes from decoded bits into data */
+    data = (unsigned char *)malloc(data_length);
+    for (i = 0; i < data_length; i++)
+    {
+        byte = 0;
+        for (bit = 0; bit < 8; bit++)
+            byte = (byte << 1) | decoded_bits[i * 8 + bit];
+        data[i] = byte;
+    }
+
+    /* Read CRC-32 right after data bits */
+    *crc = 0;
+    for (i = 0; i < 32; i++)
+        *crc = (*crc << 1) | decoded_bits[data_length * 8 + i];
+
+    /* Cleanup and return */
+    matrix_free(&extracted_bits);
+    extracted_bits = NULL;
+    free(decoded_bits);
+    decoded_bits = NULL;
+
+    return data;
+}
+
 int decode_file(char *in_path, char *out_path)
 {
     FILE *output = NULL;
     short *samples = NULL;
-    int sample_count = 0, pos = 0, wav_extract, data_length = 0;
+    unsigned char *extracted_data = NULL;
+    unsigned long crc32, crc32_extr;
+    int sample_count = 0, pos = 0, wav_extract, data_length = 0, block_count = 0, i;
 
     /* Sanity check */
     if (!in_path || !strlen(in_path))
@@ -117,7 +246,13 @@ int decode_file(char *in_path, char *out_path)
     }
 
     /* Find start of preamble */
-    find_preamble(samples, sample_count, &pos);
+    pos = find_preamble(samples, sample_count);
+    if (pos == -1)
+    {
+        fprintf(stderr, "No signal detected!\n");
+        free(samples);
+        return 20;
+    }
     printf("Preamble found @ sample: %d\n", pos);
 
     /* Add preamble samples count to pos */
@@ -136,20 +271,54 @@ int decode_file(char *in_path, char *out_path)
         -> save to file
         */
     /* Extract length from first block */
-    data_length = extract_length(samples, &pos); /* TODO: CHECK IF is element <1,4096>, else throw err according to assignment */
+    data_length = extract_length(samples, &pos);
     printf("SIZE: %d\n", data_length);
-    /* TODO: CHECK IF THERE ARE ENOUGH SAMPLES LEFT IN SAMPLES */
-    /* -> there must be atleast k*56*441 samples, where k = (4 + data_length + 4 + 3) / 4  */
-    /* if not, return 21 */
+    if (data_length < 1 || data_length > 4096) /* Check if empty or if it exceeds max size */
+    {
+        fprintf(stderr, "Corrupted data!\n");
+        free(samples);
+        return 21;
+    }
 
-    /* we then do the same for data extraction as with the first block with k-1 blocks (56x goertzel -> deinterleave -> parity check fix) */
-    /* from decoded bytes we take `data_length` B of data, calculate their crc-32 a compare with the 4B crc-32, which came with the last block */
+    /* Check if there are enough samples left in samples (since recordxing could be cut off ) */
+    block_count = (4 + data_length + 4 + 3) / 4;
+    printf("Block count: %d\nSample count: %d\nSamples needed: %d\n", block_count, sample_count, block_count * SAMPLES_PER_BIT * 56);
+    if (sample_count < (block_count * SAMPLES_PER_BIT * 56))
+    {
+        fprintf(stderr, "Corrupted data!\n");
+        free(samples);
+        return 21;
+    }
+
+    /* We extract data from k-1 blocks (56x goertzel -> deinterleave -> parity check fix) */
+    extracted_data = extract_data(samples, block_count - 1, data_length, &pos, &crc32_extr);
+    printf("CRC32 from last block: %lu\n", crc32_extr);
+
+    /* From extracted data we take `data_length` B of data, calculate their crc-32 & compare with the 4B crc-32 from last block of extracted_data */
+    crc32 = calculate_crc32(extracted_data, data_length);
+    printf("CRC32 from data: %lu\n", crc32);
+
+    if (crc32 != crc32_extr)
+    {
+        fprintf(stderr, "Corrupted data!\n");
+        free(samples);
+        free(extracted_data);
+        return 21;
+    }
 
     /* write to file */
+    output = fopen(out_path, "wb");
+    for (i = 0; i < data_length; i++)
+        fputc(extracted_data[i], output);
 
     /* Final cleanup and return */
+    fclose(output);
     free(samples);
     samples = NULL;
+    free(extracted_data);
+    extracted_data = NULL;
 
-    return EXIT_FAILURE;
+    fprintf(stdout, "Decoded %d B from %.2f s of audio.\n", data_length, sample_count / 44100.0);
+
+    return EXIT_SUCCESS;
 }

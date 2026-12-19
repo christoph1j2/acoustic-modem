@@ -178,7 +178,7 @@ unsigned char *deinterleave_bits(matrix *extracted_bits, int *count)
         return NULL;
 
     /* Deinterleave bits (matrix transpose) */
-    for (row = 0; row < B; row++)
+    for (row = 0; row < (int)extracted_bits->rows; row++)
     {
         for (col = 0; col < N; col++)
         {

@@ -17,6 +17,10 @@
 #define FREQ_1 1200
 #define SILENT_SAMPLES 4410
 
+static double coeff_zero = 0.0;
+static double coeff_one = 0.0;
+static int coeffs_ready = 0;
+
 /* Transmitter */
 short *sample_bits(unsigned char *bits, int frame_length, int *sample_count)
 {
@@ -67,6 +71,16 @@ double goertzel_coeff(double target_freq)
     return 2.0 * cos(omega);
 }
 
+static void init_coeffs(void)
+{
+    if (!coeffs_ready)
+    {
+        coeff_zero = goertzel_coeff(FREQ_0);
+        coeff_one  = goertzel_coeff(FREQ_1);
+        coeffs_ready = 1;
+    }
+}
+
 double goertzel_energy(const short *samples, int sample_count, double coeff)
 {
     double s_0 = 0.0;
@@ -76,7 +90,7 @@ double goertzel_energy(const short *samples, int sample_count, double coeff)
 
     for (i = 0; i < sample_count; i++)
     {
-        s_0 = (double) samples[i] + coeff * s_1 - s_2;
+        s_0 = (double)samples[i] + coeff * s_1 - s_2;
         s_2 = s_1;
         s_1 = s_0;
     }
@@ -86,12 +100,30 @@ double goertzel_energy(const short *samples, int sample_count, double coeff)
 
 int decode_bit_at(const short *window_start)
 {
-    double coeff_zero = goertzel_coeff(FREQ_0), coeff_one = goertzel_coeff(FREQ_1);
+    double e_zero, e_one;
+    init_coeffs();
 
     /* Calculate energy of either bit */
-    double e_zero = goertzel_energy(window_start, SAMPLES_PER_BIT, coeff_zero);
-    double e_one  = goertzel_energy(window_start, SAMPLES_PER_BIT, coeff_one);
+    e_zero = goertzel_energy(window_start, SAMPLES_PER_BIT, coeff_zero);
+    e_one  = goertzel_energy(window_start, SAMPLES_PER_BIT, coeff_one);
+
+    /* Guard against silence (needed for preamble find) */
+    if (e_zero + e_one < 1.0)
+        return -1;
 
     /* Return one with greater energy */
     return (e_one > e_zero) ? 1 : 0;
+}
+
+double bit_energy_diff(const short *window_start)
+{
+    double e_zero, e_one;
+    init_coeffs();
+
+    /* Calculate energy of either bit */
+    e_zero = goertzel_energy(window_start, SAMPLES_PER_BIT, coeff_zero);
+    e_one  = goertzel_energy(window_start, SAMPLES_PER_BIT, coeff_one);
+
+    /* Return energy diff */
+    return e_one - e_zero;
 }
