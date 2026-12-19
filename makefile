@@ -1,6 +1,6 @@
 CC=gcc
 EXE=modem.exe
-CFLAGS=-g -O0 -Wall -Wextra -std=c89 -pedantic -lm
+CFLAGS=-g -O2 -Wall -Wextra -std=c89 -pedantic -lm
 
 SRC_DIR = src
 INC_DIR = headers

@@ -122,13 +122,28 @@ int find_preamble(short *samples, int sample_count)
         }
     }
 
+    /* Verify sync & preamble on final aligned position */
+    sync_miss = 0;
+    for (j = 0; j < SYNC_BIT_COUNT; j++)
+        if (decode_bit_at(&samples[best_pos + (j + PREAMBLE_BIT_COUNT) * SAMPLES_PER_BIT]) != sync_template[j])
+            sync_miss++;
+
+    pre_miss = 0;
+    for (j = 0; j < PREAMBLE_BIT_COUNT; j++)
+        if (decode_bit_at(&samples[best_pos + j * SAMPLES_PER_BIT]) != preamble_template[j])
+            pre_miss++;
+
+    if (sync_miss > 2 || pre_miss > 4)
+        return -1;
+
     return best_pos;
 }
 
 int extract_length(short *samples, int *pos)
 {
-    int row, col, size, i;
+    int row, col, i, bit;
     unsigned char *decoded_bits = NULL;
+    unsigned long size;
     matrix *extracted_bits = NULL;
 
     /* Sanity check */
@@ -143,12 +158,18 @@ int extract_length(short *samples, int *pos)
     for (col = 0; col < 7; col++)
         for (row = 0; row < 8; row++)
         {
-            extracted_bits->items[row][col] = decode_bit_at(&samples[*pos]);
+            bit = decode_bit_at(&samples[*pos]);
+            extracted_bits->items[row][col] = (bit < 0) ? 0 : bit;
             *pos += SAMPLES_PER_BIT;
         }
 
     /* Decode */
     decoded_bits = deconstruct_code(extracted_bits);
+    if(!decoded_bits)
+    {
+        matrix_free(&extracted_bits);
+        return 0;
+    }
 
     /* Extract the size */
     size = 0;
@@ -193,9 +214,21 @@ unsigned char *extract_data(short *samples, int block_count, int data_length, in
 
     /* Decode the bits */
     decoded_bits = deconstruct_code(extracted_bits);
+    if(!decoded_bits)
+    {
+        matrix_free(&extracted_bits);
+        return NULL;
+    }
 
     /* Pack data_length bytes from decoded bits into data */
     data = (unsigned char *)malloc(data_length);
+    if (!data)
+    {
+        fprintf(stderr, "Failed to allocate");
+        matrix_free(&extracted_bits);
+        free(decoded_bits);
+        return NULL;
+    }
     for (i = 0; i < data_length; i++)
     {
         byte = 0;
@@ -234,8 +267,8 @@ int decode_file(char *in_path, char *out_path)
     }
     if (!out_path || !strlen(out_path))
     {
-        fprintf(stderr, "Output file not found!\n");
-        return 1;
+        fprintf(stderr, "Invalid output destination!\n");
+        return 2;
     }
 
     /* Try to read WAV file */
@@ -270,6 +303,15 @@ int decode_file(char *in_path, char *out_path)
         -> append to out char stream
         -> save to file
         */
+
+    /* Check if there is anything after preamble */
+    if (pos + 56 * SAMPLES_PER_BIT > sample_count)
+    {
+        fprintf(stderr, "Corrupted data!\n");
+        free(samples);
+        return 21;
+    }
+
     /* Extract length from first block */
     data_length = extract_length(samples, &pos);
     printf("SIZE: %d\n", data_length);
@@ -283,7 +325,7 @@ int decode_file(char *in_path, char *out_path)
     /* Check if there are enough samples left in samples (since recordxing could be cut off ) */
     block_count = (4 + data_length + 4 + 3) / 4;
     printf("Block count: %d\nSample count: %d\nSamples needed: %d\n", block_count, sample_count, block_count * SAMPLES_PER_BIT * 56);
-    if (sample_count < (block_count * SAMPLES_PER_BIT * 56))
+    if (sample_count < pos + (block_count - 1) * 56 * SAMPLES_PER_BIT)
     {
         fprintf(stderr, "Corrupted data!\n");
         free(samples);
@@ -292,6 +334,11 @@ int decode_file(char *in_path, char *out_path)
 
     /* We extract data from k-1 blocks (56x goertzel -> deinterleave -> parity check fix) */
     extracted_data = extract_data(samples, block_count - 1, data_length, &pos, &crc32_extr);
+    if (!extracted_data)
+    {
+        free(samples);
+        return EXIT_FAILURE;
+    }
     printf("CRC32 from last block: %lu\n", crc32_extr);
 
     /* From extracted data we take `data_length` B of data, calculate their crc-32 & compare with the 4B crc-32 from last block of extracted_data */
@@ -308,6 +355,14 @@ int decode_file(char *in_path, char *out_path)
 
     /* write to file */
     output = fopen(out_path, "wb");
+    if (!output)
+    {
+        fprintf(stderr, "Invalid output destination!\n");
+        free(samples);
+        free(extracted_data);
+        return 2;
+    }
+
     for (i = 0; i < data_length; i++)
         fputc(extracted_data[i], output);
 

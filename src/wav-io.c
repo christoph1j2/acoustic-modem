@@ -46,6 +46,16 @@ int wav_read(const char *path, short **out_samples, int *out_count)
     drwav wav;
     short *buffer;
     drwav_uint64 frames_read;
+    FILE *check_in = NULL;
+
+    /* Check existence of file */
+    check_in = fopen(path, "rb");
+    if (!check_in)
+    {
+        fprintf(stderr, "Input file not found!\n");
+        return 1;
+    }
+    fclose(check_in);
 
     if (!drwav_init_file(&wav, path, NULL)) /* is valid wav? */
     {

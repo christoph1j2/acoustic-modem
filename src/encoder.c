@@ -143,8 +143,8 @@ int encode_file(char *in_path, char *out_path)
     }
     if (!out_path || !strlen(out_path))
     {
-        fprintf(stderr, "Output file not found!\n");
-        return 1;
+        fprintf(stderr, "Invalid output destination!\n");
+        return 2;
     }
 
     /* Load input file */
@@ -241,9 +241,8 @@ int encode_file(char *in_path, char *out_path)
     free(samples);
     samples = NULL;
 
-    if (!wav_save)
-        return EXIT_SUCCESS;
-    else
-        return EXIT_FAILURE;
+    if (!wav_save) /* if flag is zero (=>success) */
+        fprintf(stdout, "Encoded %d B into %.2f s of audio.\n", data_length, sample_count / 44100.0);
 
+    return wav_save;
 }
