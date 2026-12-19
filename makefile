@@ -1,12 +1,30 @@
 CC=gcc
 EXE=modem.exe
-OBJS=modem.o encoder.o crc-32.o hamming-interleave.o matrix.o dsp.o wav-io.o decoder.o
 CFLAGS=-Wall -Wextra -std=c89 -pedantic -lm
 
-.INTERMEDIATE: $(OBJS)
+SRC_DIR = src
+INC_DIR = headers
+BLD_DIR = build
+DAT_DIR = data
+
+SRCS = $(addprefix $(SRC_DIR)/, \
+	modem.c \
+	encoder.c \
+	crc-32.c \
+	hamming-interleave.c \
+	matrix.c \
+	dsp.c \
+	wav-io.c \
+	decoder.c)
+
+OBJS := $(SRCS:$(SRC_DIR)/%.c=$(BLD_DIR)/%.o)
 
 $(EXE): $(OBJS)
 	$(CC) $(OBJS) -o $(EXE) $(CFLAGS)
 
-.c.o:
-	$(CC) $^ -c $(CFLAGS)
+$(BLD_DIR)/%.o: $(SRC_DIR)/%.c
+	@mkdir -p $(dir $@)
+	$(CC) -I$(INC_DIR) -c $< -o $@ $(CFLAGS)
+
+clean:
+	$(RM) -r $(BLD_DIR) $(EXE)
