@@ -14,6 +14,7 @@
 #define PREAMBLE_SYNC_BIT_COUNT 48
 #define PREAMBLE_BIT_COUNT 32
 #define SYNC_BIT_COUNT 16
+#define ROUGH_SAMPLE_JUMP 49
 
 double score_preamble_at(const short *samples, int pos, const int preamble_template[], const int sync_template[])
 {
@@ -62,7 +63,7 @@ int find_preamble(short *samples, int sample_count)
 
     /* Find sync */
     /* Rough sample by jumping by 49 samples */
-    for (pos = 0; pos + PREAMBLE_SYNC_BIT_COUNT * SAMPLES_PER_BIT <= sample_count; pos += 49)
+    for (pos = 0; pos + PREAMBLE_SYNC_BIT_COUNT * SAMPLES_PER_BIT <= sample_count; pos += ROUGH_SAMPLE_JUMP)
     {
         sync_miss = 0;
         pre_miss = 0;
@@ -103,19 +104,19 @@ int find_preamble(short *samples, int sample_count)
     if (!found) return -1;
 
     /* Soft sample around best_pos (+-49) */
-    start_idx = (best_pos - 49 < 0) ? 0 : best_pos - 49;
-    end_idx   = (best_pos + 49 + PREAMBLE_SYNC_BIT_COUNT * SAMPLES_PER_BIT > sample_count)
+    start_idx = (best_pos - ROUGH_SAMPLE_JUMP < 0) ? 0 : best_pos - ROUGH_SAMPLE_JUMP;
+    end_idx   = (best_pos + ROUGH_SAMPLE_JUMP + PREAMBLE_SYNC_BIT_COUNT * SAMPLES_PER_BIT > sample_count)
                 ? sample_count - PREAMBLE_SYNC_BIT_COUNT * SAMPLES_PER_BIT
-                : best_pos + 49;
+                : best_pos + ROUGH_SAMPLE_JUMP;
 
     best_score = 0;
     score = 0;
-    for (pos = start_idx; pos < end_idx; pos++)
+    for (pos = start_idx; pos <= end_idx; pos++)
     {
         /* Calculate score of position that got through both for loops */
         score = score_preamble_at(samples, pos, preamble_template, sync_template);
         /* if score is greater than last best score, save pos as best, score as best and found flag to 1*/
-        if (score > best_score)
+        if (score > best_score * (1.0 + 1e-9)) /* coefficient needed bc of rounding errors */
         {
             best_score = score;
             best_pos = pos;
@@ -187,7 +188,27 @@ int extract_length(short *samples, int *pos)
     return size;
 }
 
-unsigned char *extract_data(short *samples, int block_count, int data_length, int *pos, unsigned long *crc)
+int decode_bit(const short *samples, int sample_count, int pos)
+{
+    short buffer[SAMPLES_PER_BIT];
+    int remaining;
+
+    /* if pos + 441 is less than total sample_count, then decode normally */
+    if (pos + SAMPLES_PER_BIT <= sample_count)
+        return decode_bit_at(&samples[pos]);
+
+    /* else check how much remains until end of samples */
+    remaining = sample_count - pos;
+    if (remaining <= 0)
+        return -1;
+
+    /* and decode buffer, where the remaining samples are, padded with zeroes on the end */
+    memset(buffer, 0, sizeof(buffer));
+    memcpy(buffer, &samples[pos], (int)remaining * sizeof(short));
+    return decode_bit_at(buffer);
+}
+
+unsigned char *extract_data(short *samples, int sample_count, int block_count, int data_length, int *pos, unsigned long *crc)
 {
     unsigned char *decoded_bits = NULL, *data = NULL, byte;
     int i, bit = 0, block, row, row_count = block_count * 8, col;
@@ -207,7 +228,7 @@ unsigned char *extract_data(short *samples, int block_count, int data_length, in
             for (row = 0; row < 8; row++) /* Loop over 8 codewords */
             {
                 /* Save decoded bit on position block * 8 + row */
-                bit = decode_bit_at(&samples[*pos]);
+                bit = decode_bit(samples, sample_count, *pos);
                 extracted_bits->items[block * 8 + row][col] = (bit < 0) ? 0 : bit;
                 (*pos) += SAMPLES_PER_BIT;
             }
@@ -321,7 +342,7 @@ int decode_file(char *in_path, char *out_path)
 
     /* Check if there are enough samples left in samples (since recordxing could be cut off ) */
     block_count = (4 + data_length + 4 + 3) / 4;
-    if (sample_count < pos + (block_count - 1) * 56 * SAMPLES_PER_BIT)
+    if (sample_count + ROUGH_SAMPLE_JUMP < pos + (block_count - 1) * 56 * SAMPLES_PER_BIT)
     {
         fprintf(stderr, "Corrupted data!\n");
         free(samples);
@@ -329,7 +350,7 @@ int decode_file(char *in_path, char *out_path)
     }
 
     /* We extract data from k-1 blocks (56x goertzel -> deinterleave -> parity check fix) */
-    extracted_data = extract_data(samples, block_count - 1, data_length, &pos, &crc32_extr);
+    extracted_data = extract_data(samples, sample_count, block_count - 1, data_length, &pos, &crc32_extr);
     if (!extracted_data)
     {
         free(samples);
