@@ -1,31 +1,33 @@
 /* encoder.c */
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
-
 #include "encoder.h"
 #include "crc-32.h"
 #include "hamming-interleave.h"
 #include "dsp.h"
 #include "wav-io.h"
+#include "constants.h"
 
-/* TODO: Replace magic numbers with DEFINE wherever possible */
+#define SYNC 0x2DD4
 
 /* Helper method to get total bit count */
-int get_raw_bits_length(int length)
+static int get_raw_bits_length(int length)
 {
     int end_padding = 0;
 
     /* Calculate end zero padding */
-    if (((4 + length + 4) % 4)) /* padding needs to be added if mod4 != 0 */
-        end_padding = 4 - ((4 + length + 4) % 4);
+    if (((LEN_BYTES + length + CRC_BYTES) % 4)) /* padding needs to be added if mod4 != 0 */
+        end_padding = 4 - ((LEN_BYTES + length + CRC_BYTES) % 4);
 
-    return (4 + length + 4 + end_padding) * 8; /* length (4B) + data (nB) + CRC (4B) + 0-3B */
+    return (LEN_BYTES + length + CRC_BYTES + end_padding) * 8; /* length (4B) + data (nB) + CRC (4B) + 0-3B */
 }
 
 /**
  * Helper method to extract bits from file data and construct the code block (array of raw bits)
  */
-unsigned char *extract_bits(unsigned char *data, int length)
+static unsigned char *extract_bits(const unsigned char *data, int length)
 {
     int raw_bits_length, pos, bit, i;
     unsigned long crc;
@@ -39,7 +41,7 @@ unsigned char *extract_bits(unsigned char *data, int length)
     raw_bits = (unsigned char *)calloc(raw_bits_length, 1); /* calloc so that we dont have to fill the padding */
     if (raw_bits == NULL)                                   /* check if malloc functioned correctly */
     {
-        fprintf(stderr, "Failed to allocate");
+        fprintf(stderr, "Failed to allocate.\n");
         return NULL;
     }
 
@@ -76,31 +78,30 @@ unsigned char *extract_bits(unsigned char *data, int length)
 }
 
 /* Prepends the preamble and sync to the encoded and interleaved bits */
-unsigned char *create_frame(unsigned char *encoded_bits, int data_length)
+static unsigned char *create_frame(const unsigned char *encoded_bits, int data_length)
 {
     int i, pos = 0, encoded_bits_length, frame_length;
     unsigned char *frame = NULL;
-    unsigned short sync = 0x2DD4; /* 16 bit */
 
     encoded_bits_length = (get_encoded_bits_length(get_raw_bits_length(data_length)));
-    frame_length = 32 + 16 + encoded_bits_length;
+    frame_length = PREAMBLE_BIT_COUNT + SYNC_BIT_COUNT + encoded_bits_length;
     frame = (unsigned char *)malloc(frame_length);
     if (!frame)
     {
-        fprintf(stderr, "Failed to allocate");
+        fprintf(stderr, "Failed to allocate.\n");
         return NULL;
     }
 
     /* Put preamble into frame (32b) */
-    for (i = 0; i < 32; i++)
+    for (i = 0; i < PREAMBLE_BIT_COUNT; i++)
     {
         frame[pos] = i % 2;
         pos++;
     }
     /* Put sync into frame (16b) */
-    for (i = 15; i >= 0; i--)
+    for (i = SYNC_BIT_COUNT - 1; i >= 0; i--)
     {
-        frame[pos] = (sync >> i) & 1;
+        frame[pos] = (SYNC >> i) & 1;
         pos++;
     }
     /* Copy encoded bits into frame at pos */
@@ -112,7 +113,7 @@ unsigned char *create_frame(unsigned char *encoded_bits, int data_length)
 /**
  * Method for encoding input file into output WAV file
  */
-int encode_file(char *in_path, char *out_path)
+int encode_file(const char *in_path, const char *out_path)
 {
     FILE *input = NULL;
     int data_length, sample_count = 0, c, i = 0, wav_save;
@@ -156,7 +157,7 @@ int encode_file(char *in_path, char *out_path)
     data = (unsigned char *)malloc(data_length);
     if (data == NULL) /* check if malloc functioned correctly */
     {
-        fprintf(stderr, "Failed to allocate");
+        fprintf(stderr, "Failed to allocate.\n");
         fclose(input);
         return EXIT_FAILURE;
     }
@@ -174,7 +175,7 @@ int encode_file(char *in_path, char *out_path)
     data = NULL;
     if (raw_bits == NULL) /* check if malloc functioned correctly */
     {
-        fprintf(stderr, "Failed to allocate");
+        fprintf(stderr, "Failed to allocate.\n");
         return EXIT_FAILURE;
     }
 
@@ -196,10 +197,10 @@ int encode_file(char *in_path, char *out_path)
         free(encoded_bits);
         encoded_bits = NULL;
         return EXIT_FAILURE;
-    };
+    }
 
     /* Sample */
-    samples = sample_bits(frame, 32 + 16 + get_encoded_bits_length(get_raw_bits_length(data_length)), &sample_count);
+    samples = sample_bits(frame, PREAMBLE_BIT_COUNT + SYNC_BIT_COUNT + get_encoded_bits_length(get_raw_bits_length(data_length)), &sample_count);
     if (!samples)
     {
         free(raw_bits);
@@ -224,7 +225,7 @@ int encode_file(char *in_path, char *out_path)
     samples = NULL;
 
     if (!wav_save) /* if flag is zero (=>success) */
-        fprintf(stdout, "Encoded %d B into %.2f s of audio.\n", data_length, sample_count / 44100.0);
+        fprintf(stdout, "Encoded %d B into %.2f s of audio.\n", data_length, sample_count / SAMPLE_RATE);
 
     return wav_save;
 }

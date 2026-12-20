@@ -1,5 +1,6 @@
 /* wav-io.c */
 
+#include <stdio.h>
 #include <stdlib.h>
 #include "wav-io.h"
 

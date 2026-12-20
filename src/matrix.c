@@ -1,5 +1,6 @@
 /* matrix.c */
 
+#include <stdlib.h>
 #include "matrix.h"
 
 void matrix_free(matrix **pm)
@@ -18,7 +19,7 @@ void matrix_free(matrix **pm)
 
 matrix *create_matrix(unsigned int rows, unsigned int cols)
 {
-    matrix *new = NULL;
+    matrix *mat = NULL;
     int i, j;
 
     /* Sanity check */
@@ -26,29 +27,29 @@ matrix *create_matrix(unsigned int rows, unsigned int cols)
         return NULL;
 
     /* Memory alloc */
-    new = (matrix *)malloc(sizeof(matrix));
-    if (!new)
+    mat = (matrix *)malloc(sizeof(matrix));
+    if (!mat)
         return NULL;
 
-    new->rows = rows;
-    new->cols = cols;
-    new->items = (int **)malloc(rows * sizeof(int *));
-    if (!(new->items))
+    mat->rows = rows;
+    mat->cols = cols;
+    mat->items = (int **)malloc(rows * sizeof(int *));
+    if (!(mat->items))
     {
-        free(new);
+        free(mat);
         return NULL;
     }
 
     /* Setup Illife vectors */
     for (i = 0; i < (int)rows; i++)
     {
-        new->items[i] = (int *)malloc(cols * sizeof(int));
-        if (!(new->items[i]))
+        mat->items[i] = (int *)malloc(cols * sizeof(int));
+        if (!(mat->items[i]))
         {
             for (i--; i >= 0; i--)
-                free(new->items[i]);
-            free(new->items);
-            free(new);
+                free(mat->items[i]);
+            free(mat->items);
+            free(mat);
             return NULL;
         }
     }
@@ -56,8 +57,8 @@ matrix *create_matrix(unsigned int rows, unsigned int cols)
     /* Initialize matrix with zeroes */
     for (i = 0; i < (int)rows; i++)
         for (j = 0; j < (int)cols; j++)
-            new->items[i][j] = 0;
+            mat->items[i][j] = 0;
 
-    /* return */
-    return new;
+    /* Return matrix pointer */
+    return mat;
 }

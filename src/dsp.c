@@ -5,14 +5,13 @@
 #include <string.h>
 #include <math.h>
 #include "dsp.h"
+#include "constants.h"
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
 
 #define AMPLITUDE 16383
-#define SAMPLE_RATE 44100
-#define SAMPLES_PER_BIT 441
 #define FREQ_0 2200
 #define FREQ_1 1200
 #define SILENT_SAMPLES 4410
@@ -22,7 +21,7 @@ static double coeff_one = 0.0;
 static int coeffs_ready = 0;
 
 /* Transmitter */
-short *sample_bits(unsigned char *bits, int frame_length, int *sample_count)
+short *sample_bits(const unsigned char *bits, int frame_length, int *sample_count)
 {
     int i, pos = SILENT_SAMPLES, total_samples;
     short tone_0[SAMPLES_PER_BIT], tone_1[SAMPLES_PER_BIT];
@@ -38,11 +37,11 @@ short *sample_bits(unsigned char *bits, int frame_length, int *sample_count)
     }
 
     /* Allocate memory filled with 0 needed for samples from data frame (so we don't have to fill out the SILENT_SAMPLES) */
-    total_samples = SILENT_SAMPLES + (frame_length * 441) + SILENT_SAMPLES;
+    total_samples = SILENT_SAMPLES + (frame_length * SAMPLES_PER_BIT) + SILENT_SAMPLES;
     samples = calloc(total_samples, sizeof(short));
     if (!samples)
     {
-        fprintf(stderr, "Failed to allocate");
+        fprintf(stderr, "Failed to allocate.\n");
         return NULL;
     }
 
@@ -54,15 +53,15 @@ short *sample_bits(unsigned char *bits, int frame_length, int *sample_count)
 
         /* Copy the samples from specific LUT to samples at pos */
         memcpy(&samples[pos], tone, SAMPLES_PER_BIT * sizeof(short));
-        pos += 441;
-        *sample_count += 441;
+        pos += SAMPLES_PER_BIT;
+        *sample_count += SAMPLES_PER_BIT;
     }
 
     return samples;
 }
 
 /* Receiver */
-double goertzel_coeff(double target_freq)
+static double goertzel_coeff(double target_freq)
 {
     double omega = (2.0 * M_PI * target_freq) / SAMPLE_RATE;
 
@@ -79,7 +78,7 @@ static void init_coeffs(void)
     }
 }
 
-double goertzel_energy(const short *samples, int sample_count, double coeff)
+static double goertzel_energy(const short *samples, int sample_count, double coeff)
 {
     double s_0 = 0.0;
     double s_1 = 0.0;

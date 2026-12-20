@@ -7,7 +7,7 @@
 #include "decoder.h"
 
 /* Function to print the usage message */
-void print_usage()
+static void print_usage(void)
 {
     fprintf(stderr, "\nUsage (modem.exe): \n");
     fprintf(stderr, "modem.exe [OPTIONS]\n");

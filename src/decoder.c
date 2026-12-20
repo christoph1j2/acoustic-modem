@@ -9,14 +9,14 @@
 #include "matrix.h"
 #include "hamming-interleave.h"
 #include "crc-32.h"
+#include "constants.h"
 
-#define SAMPLES_PER_BIT 441
 #define PREAMBLE_SYNC_BIT_COUNT 48
-#define PREAMBLE_BIT_COUNT 32
-#define SYNC_BIT_COUNT 16
 #define ROUGH_SAMPLE_JUMP 49
+#define BLOCK_BIT_COUNT 56
 
-double score_preamble_at(const short *samples, int pos, const int preamble_template[], const int sync_template[])
+
+static double score_preamble_at(const short *samples, int pos, const int preamble_template[], const int sync_template[])
 {
     int i;
     double score = 0.0, diff;
@@ -38,7 +38,7 @@ double score_preamble_at(const short *samples, int pos, const int preamble_templ
     return score;
 }
 
-int find_preamble(short *samples, int sample_count)
+static int find_preamble(const short *samples, int sample_count)
 {
     int j, pos = 0, found = 0, sync_miss, pre_miss, best_pos = 0, start_idx = 0, end_idx = 0;
     double score = 0.0, best_score = 0.0;
@@ -86,7 +86,7 @@ int find_preamble(short *samples, int sample_count)
             if (decode_bit_at(&samples[pos + j * SAMPLES_PER_BIT]) != preamble_template[j])
                 pre_miss++;
 
-            if (pre_miss > 4) break; /* break if preamble miss is greater than 2 */
+            if (pre_miss > 4) break; /* break if preamble miss is greater than 4 */
         }
         if (pre_miss > 4) continue; /* we cant continue if preamble has more than 4 wrong bits */
 
@@ -113,10 +113,10 @@ int find_preamble(short *samples, int sample_count)
     score = 0;
     for (pos = start_idx; pos <= end_idx; pos++)
     {
-        /* Calculate score of position that got through both for loops */
+        /* Calculate score of position in soft sample */
         score = score_preamble_at(samples, pos, preamble_template, sync_template);
         /* if score is greater than last best score, save pos as best, score as best and found flag to 1*/
-        if (score > best_score * (1.0 + 1e-9)) /* coefficient needed bc of rounding errors */
+        if (score > best_score * (1.0 + 1e-9)) /* coefficient needed bc of double rounding errors */
         {
             best_score = score;
             best_pos = pos;
@@ -140,7 +140,7 @@ int find_preamble(short *samples, int sample_count)
     return best_pos;
 }
 
-int extract_length(short *samples, int *pos)
+static int extract_length(const short *samples, int *pos)
 {
     int row, col, i, bit;
     unsigned char *decoded_bits = NULL;
@@ -151,13 +151,13 @@ int extract_length(short *samples, int *pos)
     if (!samples)
         return 0;
 
-    extracted_bits = create_matrix(8, 7); /* just one block - 8 codewords, 7 bits each */
+    extracted_bits = create_matrix(BLOCK_LENGTH, CODEWORD_LENGTH); /* just one block - 8 codewords, 7 bits each */
     if (!extracted_bits)
         return 0;
 
     /* Save length block into matrix */
-    for (col = 0; col < 7; col++)
-        for (row = 0; row < 8; row++)
+    for (col = 0; col < CODEWORD_LENGTH; col++)
+        for (row = 0; row < BLOCK_LENGTH; row++)
         {
             bit = decode_bit_at(&samples[*pos]);
             extracted_bits->items[row][col] = (bit < 0) ? 0 : bit;
@@ -174,7 +174,7 @@ int extract_length(short *samples, int *pos)
 
     /* Extract the size */
     size = 0;
-    for (i = 0; i < 32; i++)
+    for (i = 0; i < LEN_BYTES * 8; i++)
     {
         size = (size << 1) | decoded_bits[i];
     }
@@ -188,7 +188,7 @@ int extract_length(short *samples, int *pos)
     return size;
 }
 
-int decode_bit(const short *samples, int sample_count, int pos)
+static int decode_bit(const short *samples, int sample_count, int pos)
 {
     short buffer[SAMPLES_PER_BIT];
     int remaining;
@@ -208,7 +208,7 @@ int decode_bit(const short *samples, int sample_count, int pos)
     return decode_bit_at(buffer);
 }
 
-unsigned char *extract_data(short *samples, int sample_count, int block_count, int data_length, int *pos, unsigned long *crc)
+static unsigned char *extract_data(const short *samples, int sample_count, int block_count, int data_length, int *pos, unsigned long *crc)
 {
     unsigned char *decoded_bits = NULL, *data = NULL, byte;
     int i, bit = 0, block, row, row_count = block_count * 8, col;
@@ -224,8 +224,8 @@ unsigned char *extract_data(short *samples, int sample_count, int block_count, i
 
     /* Save bits into matrix */
     for (block = 0; block < block_count; block++) /* Loop over a block */
-        for (col = 0; col < 7; col++) /* Loop over the 7 bits */
-            for (row = 0; row < 8; row++) /* Loop over 8 codewords */
+        for (col = 0; col < CODEWORD_LENGTH; col++) /* Loop over the 7 bits */
+            for (row = 0; row < BLOCK_LENGTH; row++) /* Loop over 8 codewords */
             {
                 /* Save decoded bit on position block * 8 + row */
                 bit = decode_bit(samples, sample_count, *pos);
@@ -245,7 +245,7 @@ unsigned char *extract_data(short *samples, int sample_count, int block_count, i
     data = (unsigned char *)malloc(data_length);
     if (!data)
     {
-        fprintf(stderr, "Failed to allocate");
+        fprintf(stderr, "Failed to allocate.\n");
         matrix_free(&extracted_bits);
         free(decoded_bits);
         return NULL;
@@ -260,7 +260,7 @@ unsigned char *extract_data(short *samples, int sample_count, int block_count, i
 
     /* Read CRC-32 right after data bits */
     *crc = 0;
-    for (i = 0; i < 32; i++)
+    for (i = 0; i < CRC_BYTES * 8; i++)
         *crc = (*crc << 1) | decoded_bits[data_length * 8 + i];
 
     /* Cleanup and return */
@@ -272,7 +272,7 @@ unsigned char *extract_data(short *samples, int sample_count, int block_count, i
     return data;
 }
 
-int decode_file(char *in_path, char *out_path)
+int decode_file(const char *in_path, const char *out_path)
 {
     FILE *output = NULL;
     short *samples = NULL;
@@ -312,19 +312,9 @@ int decode_file(char *in_path, char *out_path)
     pos += PREAMBLE_SYNC_BIT_COUNT * SAMPLES_PER_BIT;
 
     /* Start reading */
-    /* Goertzel first 8x7 block (-> extract length)
-        -> Goertzel for 7 bits
-        -> Parity-Check Matrix
-        -> Flip bit @ syndrome pos
-        -> repeat for 8 codewords
-        -> deinterleave
-        -> extract data bits (decode hamming)
-        -> append to out char stream
-        -> save to file
-        */
 
     /* Check if there is anything after preamble */
-    if (pos + 56 * SAMPLES_PER_BIT > sample_count)
+    if (pos + BLOCK_BIT_COUNT * SAMPLES_PER_BIT > sample_count)
     {
         fprintf(stderr, "Corrupted data!\n");
         free(samples);
@@ -341,8 +331,8 @@ int decode_file(char *in_path, char *out_path)
     }
 
     /* Check if there are enough samples left in samples (since recordxing could be cut off ) */
-    block_count = (4 + data_length + 4 + 3) / 4;
-    if (sample_count + ROUGH_SAMPLE_JUMP < pos + (block_count - 1) * 56 * SAMPLES_PER_BIT)
+    block_count = (LEN_BYTES + data_length + CRC_BYTES + 3) / 4; /* + 3 is a trick so that expression acts as `ceil` function */
+    if (sample_count + ROUGH_SAMPLE_JUMP < pos + (block_count - 1) * BLOCK_BIT_COUNT * SAMPLES_PER_BIT)
     {
         fprintf(stderr, "Corrupted data!\n");
         free(samples);
@@ -388,7 +378,7 @@ int decode_file(char *in_path, char *out_path)
     free(extracted_data);
     extracted_data = NULL;
 
-    fprintf(stdout, "Decoded %d B from %.2f s of audio.\n", data_length, sample_count / 44100.0);
+    fprintf(stdout, "Decoded %d B from %.2f s of audio.\n", data_length, sample_count / SAMPLE_RATE);
 
     return EXIT_SUCCESS;
 }

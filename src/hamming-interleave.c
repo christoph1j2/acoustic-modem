@@ -1,22 +1,23 @@
 /* hamming-interleave.c */
 
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "hamming-interleave.h"
 #include "matrix.h"
+#include "constants.h"
 
-#define K 4 /* message length / data bit count */
-#define N 7 /* codeword length */
-#define B 8 /* interleaving block length */
-#define P 3 /* parity bit count */
+#define PARITY_BIT_COUNT 3 /* parity bit count */
 
 /* Statically set Generator Matrix for simplicity */
-const int G[K][N] = {
+static const int G[MESSAGE_LENGTH][CODEWORD_LENGTH] = {
     {1, 1, 1, 0, 0, 0, 0},
     {1, 0, 0, 1, 1, 0, 0},
     {0, 1, 0, 1, 0, 1, 0},
     {1, 1, 0, 1, 0, 0, 1}};
 
 /* Statically set Parity-check matrix for simplicity */
-const int H[P][N] = {
+static const int H[PARITY_BIT_COUNT][CODEWORD_LENGTH] = {
     {1, 0, 1, 0, 1, 0, 1},
     {0, 1, 1, 0, 0, 1, 1},
     {0, 0, 0, 1, 1, 1, 1}};
@@ -26,7 +27,7 @@ const int H[P][N] = {
 /**
  * Create a codeword from a nibble
  */
-unsigned char *hamming_encode(unsigned char *nibble)
+static unsigned char *hamming_encode(const unsigned char *nibble)
 {
     int row, col;
     int sum;
@@ -37,18 +38,18 @@ unsigned char *hamming_encode(unsigned char *nibble)
         return NULL;
 
     /* Allocate memory for codeword */
-    codeword = (unsigned char *)malloc(N);
+    codeword = (unsigned char *)malloc(CODEWORD_LENGTH);
     if (codeword == NULL)
     {
-        fprintf(stderr, "Failed to allocate");
+        fprintf(stderr, "Failed to allocate.\n");
         return NULL;
     }
 
     /* Multiply the message u with generator G (u*G)*/
-    for (col = 0; col < N; col++)
+    for (col = 0; col < CODEWORD_LENGTH; col++)
     {
         sum = 0;
-        for (row = 0; row < K; row++)
+        for (row = 0; row < MESSAGE_LENGTH; row++)
         {
             sum ^= (nibble[row] & G[row][col]); /* Z_2 sum */
         }
@@ -63,37 +64,37 @@ unsigned char *hamming_encode(unsigned char *nibble)
  */
 int get_encoded_bits_length(int raw_bits_length)
 {
-    int nibble_count = raw_bits_length / 4;
+    int nibble_count = raw_bits_length / MESSAGE_LENGTH;
     /* nibble count (4), but hamming made every nibble map 4->7, so we multiply nibble_count by 7 */
-    return nibble_count * N;
+    return nibble_count * CODEWORD_LENGTH;
 }
 
 /**
  * Interleave all 8-codeword blocks from encoded_bits matrix
  * => return every 56 bit block concatenated as column major instead of row major
  */
-unsigned char *interleave_bits(matrix *encoded_bits, int nibble_count)
+static unsigned char *interleave_bits(const matrix *encoded_bits, int nibble_count)
 {
     int block, col, row, pos = 0, encoded_bits_length, block_count;
     unsigned char *interleaved_bits = NULL;
 
-    encoded_bits_length = get_encoded_bits_length(nibble_count * 4);
+    encoded_bits_length = get_encoded_bits_length(nibble_count * MESSAGE_LENGTH);
     interleaved_bits = (unsigned char *)malloc(encoded_bits_length);
     if (!interleaved_bits)
     {
-        fprintf(stderr, "Failed to allocate");
+        fprintf(stderr, "Failed to allocate.\n");
         return NULL;
     }
 
-    block_count = nibble_count / B; /* every block contains 4B of data */
+    block_count = nibble_count / BLOCK_LENGTH; /* every block contains 4B of data */
     for (block = 0; block < block_count; block++)
     {
         /* now transpose the matrix of encoded_bits by blocks of 8 and save to interleaved_bits */
-        for (col = 0; col < N; col++) /* every codeword is 7 bits */
+        for (col = 0; col < CODEWORD_LENGTH; col++) /* every codeword is 7 bits */
         {
-            for (row = 0; row < B; row++) /* block of 8 codewords */
+            for (row = 0; row < BLOCK_LENGTH; row++) /* block of 8 codewords */
             {
-                interleaved_bits[pos] = encoded_bits->items[row + block * B][col];
+                interleaved_bits[pos] = encoded_bits->items[row + block * BLOCK_LENGTH][col];
                 pos++;
             }
         }
@@ -105,7 +106,7 @@ unsigned char *interleave_bits(matrix *encoded_bits, int nibble_count)
 /**
  * Encode raw_bits via hamming (7,4) & interleave
  */
-unsigned char *construct_code(unsigned char *raw_bits, int raw_bits_length)
+unsigned char *construct_code(const unsigned char *raw_bits, int raw_bits_length)
 {
     int row, col, nibble_count;
     unsigned char *codeword = NULL;
@@ -113,28 +114,28 @@ unsigned char *construct_code(unsigned char *raw_bits, int raw_bits_length)
     unsigned char *interleaved_bits = NULL;
 
     /* Sanity check */
-    if (!raw_bits)
+    if (!raw_bits || raw_bits_length <= 0)
         return NULL;
 
     /* Initialize encoded_bits matrix */
-    encoded_bits = create_matrix(raw_bits_length / K, N); /* hamming maps 4 bits to 7 bits */
+    encoded_bits = create_matrix(raw_bits_length / MESSAGE_LENGTH, CODEWORD_LENGTH); /* hamming maps 4 bits to 7 bits */
     if (!encoded_bits)
     {
         return NULL;
     }
 
     /* Send nibbles for hamming encode */
-    nibble_count = raw_bits_length / K;
+    nibble_count = raw_bits_length / MESSAGE_LENGTH;
     for (row = 0; row < nibble_count; row++)
     {
         /* Save codeword to encoded_bits matrix */
-        codeword = hamming_encode(&raw_bits[row * K]); /* send address of first bit in nibble */
+        codeword = hamming_encode(&raw_bits[row * MESSAGE_LENGTH]); /* send address of first bit in nibble */
         if (!codeword)
         {
             matrix_free(&encoded_bits);
             return NULL;
         }
-        for (col = 0; col < N; col++)
+        for (col = 0; col < CODEWORD_LENGTH; col++)
             encoded_bits->items[row][col] = codeword[col];
 
         /* Free codeword memory */
@@ -151,7 +152,7 @@ unsigned char *construct_code(unsigned char *raw_bits, int raw_bits_length)
 }
 
 /* ### RECEIVER FUNCTIONS ### */
-unsigned char *deinterleave_bits(matrix *extracted_bits, int *count)
+static unsigned char *deinterleave_bits(const matrix *extracted_bits, int *count)
 {
     unsigned char *deinterleaved_bits = NULL;
     int row, col, pos = 0;
@@ -168,7 +169,7 @@ unsigned char *deinterleave_bits(matrix *extracted_bits, int *count)
     /* Deinterleave bits (matrix transpose) */
     for (row = 0; row < (int)extracted_bits->rows; row++)
     {
-        for (col = 0; col < N; col++)
+        for (col = 0; col < CODEWORD_LENGTH; col++)
         {
             deinterleaved_bits[pos] = extracted_bits->items[row][col];
             pos++;
@@ -176,11 +177,10 @@ unsigned char *deinterleave_bits(matrix *extracted_bits, int *count)
         (*count)++;
     }
 
-    /*(*count)++;*/
     return deinterleaved_bits;
 }
 
-unsigned char *hamming_decode(unsigned char *codeword)
+static unsigned char *hamming_decode(unsigned char *codeword)
 {
     int row, col, sum, err;
     unsigned char *syndrome = NULL, *data;
@@ -190,15 +190,15 @@ unsigned char *hamming_decode(unsigned char *codeword)
         return NULL;
 
     /* Allocate memory for syndrome */
-    syndrome = (unsigned char *)malloc(P);
+    syndrome = (unsigned char *)malloc(PARITY_BIT_COUNT);
     if (!syndrome)
         return NULL;
 
     /* Calculate syndrome  */
-    for (row = 0; row < P; row++)
+    for (row = 0; row < PARITY_BIT_COUNT; row++)
     {
         sum = 0;
-        for (col = 0; col < N; col++)
+        for (col = 0; col < CODEWORD_LENGTH; col++)
         {
             sum ^= (H[row][col] & codeword[col]);
         }
@@ -211,7 +211,7 @@ unsigned char *hamming_decode(unsigned char *codeword)
         codeword[err - 1] ^= 1;
 
     /* Allocate memory for data */
-    data = (unsigned char *)malloc(K);
+    data = (unsigned char *)malloc(MESSAGE_LENGTH);
     if (!data)
     {
         free(syndrome);
@@ -231,7 +231,7 @@ unsigned char *hamming_decode(unsigned char *codeword)
     return data;
 }
 
-unsigned char *deconstruct_code(matrix *extracted_bits)
+unsigned char *deconstruct_code(const matrix *extracted_bits)
 {
     unsigned char *deinterleaved_bits = NULL, *decoded_bits = NULL, *decoded_message = NULL;
     int pos = 0, i, codeword_count = 0;
@@ -248,7 +248,7 @@ unsigned char *deconstruct_code(matrix *extracted_bits)
     }
 
     /* Allocate memory for decoded bits */
-    decoded_bits = (unsigned char *)malloc(K * codeword_count);
+    decoded_bits = (unsigned char *)malloc(MESSAGE_LENGTH * codeword_count);
     if (!decoded_bits)
     {
         free(deinterleaved_bits);
@@ -257,7 +257,7 @@ unsigned char *deconstruct_code(matrix *extracted_bits)
     }
 
     /* Decode and fix via syndrome */
-    for (i = 0; i < codeword_count * N; i += N)
+    for (i = 0; i < codeword_count * CODEWORD_LENGTH; i += CODEWORD_LENGTH)
     {
         decoded_message = hamming_decode(&deinterleaved_bits[i]);
         if (!decoded_message)
@@ -266,12 +266,10 @@ unsigned char *deconstruct_code(matrix *extracted_bits)
             deinterleaved_bits = NULL;
             free(decoded_bits);
             decoded_bits = NULL;
-            free(decoded_message);
-            decoded_message = NULL;
             return NULL;
         }
-        memcpy(&decoded_bits[pos], decoded_message, K);
-        pos += K;
+        memcpy(&decoded_bits[pos], decoded_message, MESSAGE_LENGTH);
+        pos += MESSAGE_LENGTH;
         free(decoded_message);
     }
 

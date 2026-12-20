@@ -2,7 +2,7 @@
 
 #include "crc-32.h"
 
-unsigned long calculate_crc32(unsigned char *data, int length)
+unsigned long calculate_crc32(const unsigned char *data, int length)
 {
     int i, bit;
 
