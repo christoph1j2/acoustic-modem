@@ -22,10 +22,12 @@ static const int H[PARITY_BIT_COUNT][CODEWORD_LENGTH] = {
     {0, 1, 1, 0, 0, 1, 1},
     {0, 0, 0, 1, 1, 1, 1}};
 
-/* ### TRANSMITTER FUNCTIONS ### */
 
 /**
- * Create a codeword from a nibble
+ * @brief Create a codeword from a nibble
+ * 
+ * @param[in] nibble Pointer to a nibble (4 bits / halfbyte).
+ * @return unsigned char* Pointer to codeword (7 bits).
  */
 static unsigned char *hamming_encode(const unsigned char *nibble)
 {
@@ -60,18 +62,11 @@ static unsigned char *hamming_encode(const unsigned char *nibble)
 }
 
 /**
- * Helper method for calculating the encoded bits length after hamming from raw bits length
- */
-int get_encoded_bits_length(int raw_bits_length)
-{
-    int nibble_count = raw_bits_length / MESSAGE_LENGTH;
-    /* nibble count (4), but hamming made every nibble map 4->7, so we multiply nibble_count by 7 */
-    return nibble_count * CODEWORD_LENGTH;
-}
-
-/**
- * Interleave all 8-codeword blocks from encoded_bits matrix
- * => return every 56 bit block concatenated as column major instead of row major
+ * @brief Interleaves all 8-codeword blocks from encoded_bits matrix
+ * 
+ * @param[in] encoded_bits Matrix pointer to 'nibble-count' rows of Hamming-encoded codewords.
+ * @param[in] nibble_count Number of rows of encoded_bits matrix.
+ * @return unsigned char* Pointer to interleaved bits.
  */
 static unsigned char *interleave_bits(const matrix *encoded_bits, int nibble_count)
 {
@@ -103,9 +98,13 @@ static unsigned char *interleave_bits(const matrix *encoded_bits, int nibble_cou
     return interleaved_bits;
 }
 
-/**
- * Encode raw_bits via hamming (7,4) & interleave
- */
+int get_encoded_bits_length(int raw_bits_length)
+{
+    int nibble_count = raw_bits_length / MESSAGE_LENGTH;
+    /* nibble count (4), but hamming made every nibble map 4->7, so we multiply nibble_count by 7 */
+    return nibble_count * CODEWORD_LENGTH;
+}
+
 unsigned char *construct_code(const unsigned char *raw_bits, int raw_bits_length)
 {
     int row, col, nibble_count;
@@ -151,15 +150,25 @@ unsigned char *construct_code(const unsigned char *raw_bits, int raw_bits_length
     return interleaved_bits;
 }
 
-/* ### RECEIVER FUNCTIONS ### */
+
+
+/**
+ * @brief De-interleaves bits.
+ * 
+ * @param[in] extracted_bits Pointer to matrix of interleaved bits.
+ * @param[out] count Number of codewords
+ * @return unsigned char* Pointer to deinterleaved bits.
+ */
 static unsigned char *deinterleave_bits(const matrix *extracted_bits, int *count)
 {
     unsigned char *deinterleaved_bits = NULL;
     int row, col, pos = 0;
 
     /* Sanity check */
-    if (!extracted_bits)
+    if (!extracted_bits || !count)
         return NULL;
+
+    *count = 0;
 
     /* Allocate memory for deinterleaved bits */
     deinterleaved_bits = (unsigned char *)malloc(extracted_bits->rows * extracted_bits->cols);
@@ -180,10 +189,16 @@ static unsigned char *deinterleave_bits(const matrix *extracted_bits, int *count
     return deinterleaved_bits;
 }
 
+/**
+ * @brief Decodes a codeword by multiplying codeword with parity-check matrix and then fixing the bit on position 'syndrome'
+ * 
+ * @param[in,out] codeword Pointer to the start of a 7 bit codeword.
+ * @return unsigned char* Pointer to decoded 4 bit word.
+ */
 static unsigned char *hamming_decode(unsigned char *codeword)
 {
     int row, col, sum, err;
-    unsigned char *syndrome = NULL, *data;
+    unsigned char *syndrome = NULL, *data = NULL;
 
     /* Sanity check */
     if (!codeword)

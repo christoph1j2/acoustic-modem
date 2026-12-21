@@ -12,7 +12,12 @@
 
 #define SYNC 0x2DD4
 
-/* Helper method to get total bit count */
+/**
+ * @brief Get the raw bits length
+ * 
+ * @param[in] length  Size of data from input file in bytes.
+ * @return int Size of raw bits (length of data, data, crc, end padding)
+ */
 static int get_raw_bits_length(int length)
 {
     int end_padding = 0;
@@ -25,7 +30,11 @@ static int get_raw_bits_length(int length)
 }
 
 /**
- * Helper method to extract bits from file data and construct the code block (array of raw bits)
+ * @brief Extracts bits from file data (individual bytes) and constructs the code block (array of raw bits)
+ * 
+ * @param[in] data            Pointer to the bytes extracted from input file.
+ * @param[in] length          Size of data in bytes.
+ * @return unsigned char* Pointer to the start of raw bits incl. the original data's length & CRC-32 checksum or NULL on allocation failure.
  */
 static unsigned char *extract_bits(const unsigned char *data, int length)
 {
@@ -77,7 +86,13 @@ static unsigned char *extract_bits(const unsigned char *data, int length)
     return raw_bits;
 }
 
-/* Prepends the preamble and sync to the encoded and interleaved bits */
+/**
+ * @brief Prepends the preamble and sync to the encoded and interleaved bits
+ * 
+ * @param[in] encoded_bits  Pointer to the encoded and interleaved bits
+ * @param[in] data_length   Original payload size in bytes.
+ * @return unsigned char* Pointer to the complete frame (preamble + sync + encoded bits) or NULL on allocation failure.
+ */
 static unsigned char *create_frame(const unsigned char *encoded_bits, int data_length)
 {
     int i, pos = 0, encoded_bits_length, frame_length;
@@ -110,9 +125,6 @@ static unsigned char *create_frame(const unsigned char *encoded_bits, int data_l
     return frame;
 }
 
-/**
- * Method for encoding input file into output WAV file
- */
 int encode_file(const char *in_path, const char *out_path)
 {
     FILE *input = NULL;

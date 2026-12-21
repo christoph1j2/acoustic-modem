@@ -15,7 +15,15 @@
 #define ROUGH_SAMPLE_JUMP 49
 #define BLOCK_BIT_COUNT 56
 
-
+/**
+ * @brief Computes the score of preamble starting at specific position.
+ * 
+ * @param[in] samples Pointer to the samples.
+ * @param[in] pos Position of where to start scoring preamble.
+ * @param[in] preamble_template Preamble template.
+ * @param[in] sync_template Sync word template.
+ * @return double Score of preamble starting at 'pos'.
+ */
 static double score_preamble_at(const short *samples, int pos, const int preamble_template[], const int sync_template[])
 {
     int i;
@@ -38,6 +46,13 @@ static double score_preamble_at(const short *samples, int pos, const int preambl
     return score;
 }
 
+/**
+ * @brief Finds preamble start position by first rough sampling and then soft sampling by +- 49 around best found position through rough sample.
+ * 
+ * @param[in] samples Pointer to samples.
+ * @param[in] sample_count Total number of samples
+ * @return int Preamble start sample index, or -1 if no valid frame is detected.
+ */
 static int find_preamble(const short *samples, int sample_count)
 {
     int j, pos = 0, found = 0, sync_miss, pre_miss, best_pos = 0, start_idx = 0, end_idx = 0;
@@ -140,6 +155,13 @@ static int find_preamble(const short *samples, int sample_count)
     return best_pos;
 }
 
+/**
+ * @brief Extracts the length section of the encoded and interleaved code.
+ * 
+ * @param[in] samples Pointer to samples.
+ * @param[in,out] pos Position in samples.
+ * @return int Size of the data section in bytes.
+ */
 static int extract_length(const short *samples, int *pos)
 {
     int row, col, i, bit;
@@ -188,6 +210,14 @@ static int extract_length(const short *samples, int *pos)
     return size;
 }
 
+/**
+ * @brief Decodes a bit at position in samples with edge case where 'pos' + 441 is more than total sample_count
+ * 
+ * @param[in] samples Pointer to samples.
+ * @param[in] sample_count Total sample count.
+ * @param[in] pos Position in samples.
+ * @return int Decoded bit (0 or 1) at position 'pos', or -1 on silence / out of range.
+ */
 static int decode_bit(const short *samples, int sample_count, int pos)
 {
     short buffer[SAMPLES_PER_BIT];
@@ -208,6 +238,17 @@ static int decode_bit(const short *samples, int sample_count, int pos)
     return decode_bit_at(buffer);
 }
 
+/**
+ * @brief Extracts the data section of the encoded and interleaved code.
+ * 
+ * @param[in] samples Pointer to samples.
+ * @param[in] sample_count Total sample count.
+ * @param[in] block_count Total 56bit block count.
+ * @param[in] data_length Size of data section in bytes.
+ * @param[in,out] pos Position in samples.
+ * @param[out] crc CRC extracted from the last section.
+ * @return unsigned char* Pointer to the extracted data.
+ */
 static unsigned char *extract_data(const short *samples, int sample_count, int block_count, int data_length, int *pos, unsigned long *crc)
 {
     unsigned char *decoded_bits = NULL, *data = NULL, byte;

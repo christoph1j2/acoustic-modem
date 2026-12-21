@@ -6,7 +6,9 @@
 #include "encoder.h"
 #include "decoder.h"
 
-/* Function to print the usage message */
+/**
+ * @brief Prints usage instructions to stderr.
+ */
 static void print_usage(void)
 {
     fprintf(stderr, "\nUsage (modem.exe): \n");
@@ -18,6 +20,15 @@ static void print_usage(void)
     fprintf(stderr, "  -o <path>         Specifies the path for the output file.\n");
 }
 
+/**
+ * @brief Program entry point, parses arguments from command line and subsequently calls either encoding or decoding.
+ * 
+ * @param[in] argc Argument count.
+ * @param[in] argv Argument value ((-e | -d ) & -o)
+ * @retval 0  Success
+ * @retval 3  Invalid or incomplete arguments.
+ * @return int Otherwise return exit code of encode_file() or decode_file()
+ */
 int main(int argc, char *argv[])
 {
     int i;

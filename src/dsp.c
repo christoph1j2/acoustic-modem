@@ -20,7 +20,6 @@ static double coeff_zero = 0.0;
 static double coeff_one = 0.0;
 static int coeffs_ready = 0;
 
-/* Transmitter */
 short *sample_bits(const unsigned char *bits, int frame_length, int *sample_count)
 {
     int i, pos = SILENT_SAMPLES, total_samples;
@@ -60,7 +59,12 @@ short *sample_bits(const unsigned char *bits, int frame_length, int *sample_coun
     return samples;
 }
 
-/* Receiver */
+/**
+ * @brief Calculates the Goertzel coefficient for a specific target frequency.
+ * 
+ * @param[in] target_freq The target frequency.
+ * @return double Goertzel coefficient.
+ */
 static double goertzel_coeff(double target_freq)
 {
     double omega = (2.0 * M_PI * target_freq) / SAMPLE_RATE;
@@ -68,6 +72,9 @@ static double goertzel_coeff(double target_freq)
     return 2.0 * cos(omega);
 }
 
+/**
+ * @brief Initializes Goertzel coefficients for the two target frequencies so that it doesn't get recalculated on every call.
+ */
 static void init_coeffs(void)
 {
     if (!coeffs_ready)
@@ -78,6 +85,14 @@ static void init_coeffs(void)
     }
 }
 
+/**
+ * @brief Computes the squared magnitude (=energy) of a single target frequency using the Goertzel algorithm.
+ * 
+ * @param[in] samples Input sample window.
+ * @param[in] sample_count Number of samples in the window (441).
+ * @param[in] coeff Precomputed Goertzel coefficient (2 * cos(omega)).
+ * @return double Squared DFT magnitude (signal energy) at the target frequency.
+ */
 static double goertzel_energy(const short *samples, int sample_count, double coeff)
 {
     double s_0 = 0.0;
