@@ -1,0 +1,38 @@
+\documentclass[english, kiv, sem, he, iso690numb, viewonly]{fasthesis}
+\title{Acoustic modem}
+\author{Ernst Christoph}{Leschka}{}{}
+\signdate{23}{12}{2026}{Marienbad}
+
+\nobastardtitle
+\nocopyrightnotice
+
+\hypersetup{
+  colorlinks=true,
+  urlcolor=blue,
+  linkcolor=black,
+  citecolor=black
+}
+
+\begin{document}
+
+\frontpages[notm]
+\tableofcontents
+
+\chapter{Introduction}
+
+The assignment of this semester project\footnote{The full assignment can be found here: \url{https://www.kiv.zcu.cz/studies/predmety/pc/data/works/sw2026-03.pdf}} was to develop a portable console application in the C programming language, which works as a transceiver between digital data and an acoustic signal.
+
+
+The program supports two distinct mutually exclusive modes, paired with a required output flag:
+
+\begin{description}
+    \item[Encoding (\texttt{-e <input-file>}):] Encodes the content of \texttt{<input-file>} (1 to 4096 bytes) into a WAV recording.
+    \item[Decoding (\texttt{-d <input-file>}):] Decodes transmitted data from a WAV recording \texttt{<input-file>} back into a file.
+    \item[Output (\texttt{-o <output-path>}):] Sets the destination file path (required in both modes), which is opened if and only if decoding/encoding was successful.
+\end{description}
+
+The program must also correctly handle errors, such as invalid input files, missing flags, and unsupported file formats. The implemented solution must be portable and compatible with both the Linux and Windows operating systems.
+
+\chapter{Problem Analysis}
+
+\end{document}
