@@ -6,12 +6,16 @@
 \nobastardtitle
 \nocopyrightnotice
 
+\usepackage{dirtree}
+
 \hypersetup{
   colorlinks=true,
   urlcolor=blue,
   linkcolor=black,
   citecolor=black
 }
+\addbibresource{references.bib}
+
 
 \begin{document}
 
@@ -34,5 +38,153 @@ The program supports two distinct mutually exclusive modes, paired with a requir
 The program must also correctly handle errors, such as invalid input files, missing flags, and unsupported file formats. The implemented solution must be portable and compatible with both the Linux and Windows operating systems.
 
 \chapter{Problem Analysis}
+
+While designing the solution implementation, it was necessary to consider many aspects. The primary challenge was to ensure that the program could encode and decode data reliably, while also being efficient with code readability in mind.
+
+\section{Choice of Bitstream Representation}
+
+There are two main approaches to representing a bitstream that come to mind.
+
+\subsection{Bit Packing}
+This approach would involve packing multiple bits into a single byte.
+\begin{itemize}
+  \item \textbf{Pros:} This method is more memory efficient, as it minimizes the amount of space required to store the bitstream.
+  \item \textbf{Cons:} The Hamming (7,4) code maps 4-bit nibbles to 7-bit codewords, which would require complex bit manipulation and handle cross-byte boundaries during matrix multiplication and transposition operations, which are needed for encoding and decoding.
+\end{itemize}
+
+\subsection{Byte-per-Bit Representation (Chosen Approach)}
+This approach allows us to represent each bit as a separate byte.
+\begin{itemize}
+  \item \textbf{Pros:} This method allows for simpler implementation of the Hamming (7,4) code and interleaving processes, as they can be implemented directly according to their mathematical definitions (codeword ($u * G$), syndrome ($H * c^T$) and matrix transposition for block interleaving).
+  \item \textbf{Cons:} This method is less memory efficient, as it requires more space to store the bitstream.
+\end{itemize}
+
+Although the byte-per-bit representation uses 8 times more memory than bit packing, the maximum input size is limited to 4096~B, and each bit consequently modulated into 441 16-bit audio samples (882~B per bit). The difference in memory usage is therefore negligible on modern computers, and this approach was chosen for its readability and simpler implementation.
+
+
+\section{Tone Generation}
+
+There have to be two distinct tones for the binary values ~\texttt{0} and ~\texttt{1}. The chosen frequencies according to the assignment are 1200~Hz for ~\texttt{0} and 2200~Hz for ~\texttt{1}. The tones are generated using a sine wave function, which is calculated for each sample based on the desired frequency and sample rate (44100~Hz) with a symbol duration of 10~ms (441~samples per bit).
+A key property of these parameters is that a 441-sample window contains an exact integer number of cycles for both frequencies (22 full periods for ~\texttt{0} and 12 full periods for ~\texttt{1}). Every symbol therefore starts and ends at zero phase, ensuring that the signal is continuous.
+
+Two approaches were considered for generating these samples:
+
+\subsection{Runtime Computation}
+Each audio sample is calculated directly using \texttt{sin()} as the frame is being modulated. While this requires less memory, it repeatedly calls the expensive \texttt{sin()} function for thousands of identical bit windows, which is not ideal for performance.
+
+\subsection{Precalculated LUTs (Chosen Approach)}
+As every bit~\texttt{0} and every bit~\texttt{1} produces the exact same sequence of 441 samples, both sequences can be calculated once into two lookup tables (LUTs) and copied into the output buffer as needed for each bit.
+
+\begin{itemize}
+  \item \textbf{Minimal memory cost:} The two LUTs require only 1764~B of memory, which is negligible.
+  \item \textbf{Higher Performance:} The expensive trigonometric calculations are perfromed only 882 times in total regardless of the input size, which is a significant performance improvement over the runtime computation approach.
+\end{itemize}
+
+\break
+\section{Frequency Demodulation}
+
+During decoding, the received audio signal must be demodulated to recover the original bitstream. Each 441-sample window must be realiably classified as either bit~\texttt{0} (1200~Hz) or bit~\texttt{1} (2200~Hz), even with heavy noise, reduces signal amplitude or a DC offset. Three approaches were considered for this task.
+
+\subsection{Zero-Crossing Detection}
+This approach counts the number of zero crossings in each 441-sample window. The number of zero crossings is then compared to the expected number of zero crossings for each frequency (24 for 1200~Hz and 44 for 2200~Hz). The bit is classified based on which expected number is closer to the actual count.
+
+\begin{itemize}
+  \item \textbf{Pros:} This method is simple to implement and requires minimal computational resources.
+  \item \textbf{Cons:} This method is highly sensitive to noise, signal variations. DC offset presence completely breaks this method, as it can cause the signal to never cross zero, resulting in a zero crossing count of 0.
+\end{itemize}
+
+\subsection{Fast Fourier Transform (FFT)}
+A fast Fourier transform (FFT) is an algorithm that computes the discrete Fourier transform (DFT), or its inverse (IDFT), of a sequence \cite{enwiki:1388336498}.
+
+\begin{itemize}
+  \item \textbf{Pros:} A full FFT provides strong noise and DC immunity.
+  \item \textbf{Cons:} It computes \textbf{the entire frequency spectrum} (all 441 frequency bins), which is unnecessary for this application, as only two frequencies are of interest. This results in a significant performance overhead. Furthermore, $(441 \div 2) (mod 2) \neq 0$, leading to the radix-2 FFT algorithm requiring zero-padding, which could potentially hinder accuracy.
+\end{itemize}
+
+\subsection{Goertzel Algorithm (Chosen Approach)}
+The Goertzel algorithm is a technique in digital signal processing (DSP) for efficient evaluation of the \textbf{individual terms} of the discrete Fourier transform (DFT). It is useful in certain practical applications, such as recognition of dual-tone multi-frequency signaling (DTMF) tones \cite{enwiki:1331147672}.
+
+\begin{itemize}
+  \item \textbf{Pros:} This approach calculates \textbf{only the two frequency bins of interest} (1200~Hz and 2200~Hz), which is significantly more efficient than computing the entire frequency spectrum. It also provides strong noise and DC immunity.
+  \item \textbf{Cons:} The algorithm requires careful tuning of the parameters to achieve optimal performance.
+\end{itemize}
+
+\section{Frame Synchronization}
+
+The first problem to solve during decoding is to find the start of the frame. The first 48~bits of the frame can be split into two parts: a 32-bit preamble (\texttt{0x55555555}) and a 16-bit sync word (\texttt{0x2DD4}). The frame can begin at any sample in the whole recording; it can also not contain any valid frame at all or just the preamble. Both of the following approaches were implemented, but only one was chosen for the final implementation as the first approach was found to be completely unreliable.
+
+\subsection{Naive Sample-by-Sample Approach}
+Take the first 48~bit (21168~samples) window of the recording and check if they match the preamble and sync word template. If they do not match, shift the window by one sample and repeat the process until a match is found or the end of the recording is reached.
+
+This approach is very simple to implement, but it is also very inefficient and unreliable. It requires checking every possible sample in the recording, which takes a very long time for longer recordings. Moreover, if the recording does not contain a valid frame, this approach would brute-force scan the entire recording, performing redundant work over millions of samples.
+
+\subsection{Optimized Two-Stage Coarse-to-Fine Approach (Chosen Approach)}
+To optimize the frame synchronization process, it was needed to reduce the number of samples that need to be checked. This was achieved by implementing a two-stage coarse-to-fine approach.
+
+\begin{itemize}
+  \item \textbf{Coarse scan:} The recording is first scanned in steps of 49~samples ($1/9$ of a bit window), which massively reduces the number of samples that need to be checked. At each position, the 16-bit sync word is checked first and then the 32-bit preamble is checked, aborting as soon as the mismatch count exceeds a specific threshold (max 1~bit in the sync word and max 3~bits in the preamble). Only if both the sync word and preamble match, the position candidate gets scored. Repeat for the whole recording and proceed to the next stage with the best scoring position candidate.
+  \item \textbf{Fine alignment:} The best scoring position candidate from the previous stage is then checked in a sample-by-sample approach ($\pm 49$~samples) to find the exact bit boundary indicating the start of the frame.
+\end{itemize}
+
+This approach also wins over the naive one because it checks the sync word and preamble with separate error tolerances (meaning both the sync word and preamble have their own templates), this ensures that a false recording containing only the preamble does not get falsely detected as a valid frame.
+
+\section{WAV File Read and Write}
+
+To avoid needlessly reinventing the WAV file format, the program uses the \texttt{dr\_wav} library, which is a single-header library, that provides reliable PCM format validation, reading and writing of WAV files. The library is isolated behind a dedicated I/O module to ensure correct compilation under the \texttt{ANSI C} standard.
+
+\chapter{Implementation}
+
+This chapter describes the inner architecture of the program. It is aimed at describing the implementation details of the program, including the used algorithms as well as the overall workflows of both the encoding and decoding processes.
+
+\section{Program Structure}
+
+The project is structured into several modules, each responsible for a specific aspect of the program's functionality. Source files are organized into header files (\texttt{.h}) and implementation files (\texttt{.c}), which group related functions and definitions together.
+
+Header files are placed in the \texttt{headers} directory, while implementation files are placed in the \texttt{src} directory. The project directory structure can be found on Figure~\ref{fig:project-structure} in the appendix.
+
+\subsection{}
+
+\printbibliography
+
+\appendix
+
+\chapter{Figures}
+
+\begin{figure}[ht]
+  \centering
+  \begin{minipage}{0.45\textwidth}
+    \dirtree{%
+      .1 acoustic-modem/.
+      .2 headers/.
+      .3 constants.h.
+      .3 crc-32.h.
+      .3 decoder.h.
+      .3 dsp.h.
+      .3 encoder.h.
+      .3 hamming-interleave.h.
+      .3 matrix.h.
+      .3 wav-io.h.
+      .2 src/.
+      .3 crc-32.c.
+      .3 decoder.c.
+      .3 dsp.c.
+      .3 encoder.c.
+      .3 hamming-interleave.c.
+      .3 matrix.c.
+      .3 modem.c.
+      .3 wav-io.c.
+      .2 external/.
+      .3 dr\_wav.h.
+      .2 docs/.
+      .3 documentation.pdf.
+      .3 documentation.tex.
+      .3 references.bib.
+      .2 Makefile.
+      .2 Makefile.win.
+    }
+  \end{minipage}
+  \caption{Project directory structure}
+  \label{fig:project-structure}
+\end{figure}
 
 \end{document}
