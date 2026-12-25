@@ -63,6 +63,7 @@ dkms.conf
 /docs/*.pdf
 docs/**/*.aux
 docs/**/*.bbl
+docs/**/*.bbl-SAVE-ERROR
 docs/**/*.bcf
 docs/**/*.bcf-SAVE-PRE
 docs/**/*.bcf-SAVE-POST

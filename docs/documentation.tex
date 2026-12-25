@@ -15,7 +15,7 @@
   citecolor=black
 }
 \addbibresource{references.bib}
-
+\usetikzlibrary{arrows.meta, decorations.pathreplacing}
 
 \begin{document}
 
@@ -49,13 +49,13 @@ There are two main approaches to representing a bitstream that come to mind.
 This approach would involve packing multiple bits into a single byte.
 \begin{itemize}
   \item \textbf{Pros:} This method is more memory efficient, as it minimizes the amount of space required to store the bitstream.
-  \item \textbf{Cons:} The Hamming (7,4) code maps 4-bit nibbles to 7-bit codewords, which would require complex bit manipulation and handle cross-byte boundaries during matrix multiplication and transposition operations, which are needed for encoding and decoding.
+  \item \textbf{Cons:} The Hamming (7,4) code~\cite{enwiki:1373358800} maps 4-bit nibbles to 7-bit codewords, which would require complex bit manipulation and handle cross-byte boundaries during matrix multiplication and transposition operations, which are needed for encoding and decoding.
 \end{itemize}
 
 \subsection{Byte-per-Bit Representation (Chosen Approach)}
 This approach allows us to represent each bit as a separate byte.
 \begin{itemize}
-  \item \textbf{Pros:} This method allows for simpler implementation of the Hamming (7,4) code and interleaving processes, as they can be implemented directly according to their mathematical definitions (codeword ($u * G$), syndrome ($H * c^T$) and matrix transposition for block interleaving).
+  \item \textbf{Pros:} This method allows for simpler implementation of the Hamming (7,4) code and interleaving processes~\cite{enwiki:1323647365}, as they can be implemented directly according to their mathematical definitions (codeword ($u \cdot G$), syndrome ($H \cdot c^T$) and matrix transposition for block interleaving).
   \item \textbf{Cons:} This method is less memory efficient, as it requires more space to store the bitstream.
 \end{itemize}
 
@@ -64,8 +64,8 @@ Although the byte-per-bit representation uses 8 times more memory than bit packi
 
 \section{Tone Generation}
 
-There have to be two distinct tones for the binary values ~\texttt{0} and ~\texttt{1}. The chosen frequencies according to the assignment are 1200~Hz for ~\texttt{0} and 2200~Hz for ~\texttt{1}. The tones are generated using a sine wave function, which is calculated for each sample based on the desired frequency and sample rate (44100~Hz) with a symbol duration of 10~ms (441~samples per bit).
-A key property of these parameters is that a 441-sample window contains an exact integer number of cycles for both frequencies (22 full periods for ~\texttt{0} and 12 full periods for ~\texttt{1}). Every symbol therefore starts and ends at zero phase, ensuring that the signal is continuous.
+There have to be two distinct tones for the binary values ~\texttt{0} and ~\texttt{1}. The chosen frequencies according to the assignment are 2200~Hz for~\texttt{0} and 1200~Hz for~\texttt{1}. The tones are generated using a sine wave function, which is calculated for each sample based on the desired frequency and sample rate (44100~Hz) with a symbol duration of 10~ms (441~samples per bit).
+A key property of these parameters is that a 441~sample window contains an exact integer number of cycles for both frequencies (22 full periods for~\texttt{0} and 12 full periods for~\texttt{1}). Every symbol therefore starts and ends at zero phase, ensuring that the signal is continuous.
 
 Two approaches were considered for generating these samples:
 
@@ -83,10 +83,10 @@ As every bit~\texttt{0} and every bit~\texttt{1} produces the exact same sequenc
 \break
 \section{Frequency Demodulation}
 
-During decoding, the received audio signal must be demodulated to recover the original bitstream. Each 441-sample window must be realiably classified as either bit~\texttt{0} (1200~Hz) or bit~\texttt{1} (2200~Hz), even with heavy noise, reduces signal amplitude or a DC offset. Three approaches were considered for this task.
+During decoding, the received audio signal must be demodulated to recover the original bitstream. Each 441~sample window must be realiably classified as either bit~\texttt{0} (2200~Hz) or bit~\texttt{1} (1200~Hz), even with heavy noise, reduces signal amplitude or a DC offset. Three approaches were considered for this task.
 
 \subsection{Zero-Crossing Detection}
-This approach counts the number of zero crossings in each 441-sample window. The number of zero crossings is then compared to the expected number of zero crossings for each frequency (24 for 1200~Hz and 44 for 2200~Hz). The bit is classified based on which expected number is closer to the actual count.
+This approach counts the number of zero crossings in each 441~sample window. The number of zero crossings is then compared to the expected number of zero crossings for each frequency (24 for 1200~Hz and 44 for 2200~Hz). The bit is classified based on which expected number is closer to the actual count.
 
 \begin{itemize}
   \item \textbf{Pros:} This method is simple to implement and requires minimal computational resources.
@@ -94,15 +94,15 @@ This approach counts the number of zero crossings in each 441-sample window. The
 \end{itemize}
 
 \subsection{Fast Fourier Transform (FFT)}
-A fast Fourier transform (FFT) is an algorithm that computes the discrete Fourier transform (DFT), or its inverse (IDFT), of a sequence \cite{enwiki:1388336498}.
+A fast Fourier transform (FFT) is an algorithm that computes the discrete Fourier transform (DFT), or its inverse (IDFT), of a sequence~\cite{enwiki:1388336498}.
 
 \begin{itemize}
   \item \textbf{Pros:} A full FFT provides strong noise and DC immunity.
-  \item \textbf{Cons:} It computes \textbf{the entire frequency spectrum} (all 441 frequency bins), which is unnecessary for this application, as only two frequencies are of interest. This results in a significant performance overhead. Furthermore, $(441 \div 2) (mod 2) \neq 0$, leading to the radix-2 FFT algorithm requiring zero-padding, which could potentially hinder accuracy.
+  \item \textbf{Cons:} It computes \textbf{the entire frequency spectrum} (all 441 frequency bins), which is unnecessary for this application, as only two frequencies are of interest. This results in a significant performance overhead. Furthermore, $N = 441$ is not a power of two, leading to the radix-2 FFT algorithm requiring zero-padding, which could potentially hinder accuracy.
 \end{itemize}
 
 \subsection{Goertzel Algorithm (Chosen Approach)}
-The Goertzel algorithm is a technique in digital signal processing (DSP) for efficient evaluation of the \textbf{individual terms} of the discrete Fourier transform (DFT). It is useful in certain practical applications, such as recognition of dual-tone multi-frequency signaling (DTMF) tones \cite{enwiki:1331147672}.
+The Goertzel algorithm is a technique in digital signal processing (DSP) for efficient evaluation of the \textbf{individual terms} of the discrete Fourier transform (DFT). It is useful in certain practical applications, such as recognition of dual-tone multi-frequency signaling (DTMF) tones~\cite{enwiki:1331147672}.
 
 \begin{itemize}
   \item \textbf{Pros:} This approach calculates \textbf{only the two frequency bins of interest} (1200~Hz and 2200~Hz), which is significantly more efficient than computing the entire frequency spectrum. It also provides strong noise and DC immunity.
@@ -122,7 +122,7 @@ This approach is very simple to implement, but it is also very inefficient and u
 To optimize the frame synchronization process, it was needed to reduce the number of samples that need to be checked. This was achieved by implementing a two-stage coarse-to-fine approach.
 
 \begin{itemize}
-  \item \textbf{Coarse scan:} The recording is first scanned in steps of 49~samples ($1/9$ of a bit window), which massively reduces the number of samples that need to be checked. At each position, the 16-bit sync word is checked first and then the 32-bit preamble is checked, aborting as soon as the mismatch count exceeds a specific threshold (max 1~bit in the sync word and max 3~bits in the preamble). Only if both the sync word and preamble match, the position candidate gets scored. Repeat for the whole recording and proceed to the next stage with the best scoring position candidate.
+  \item \textbf{Coarse scan:} The recording is first scanned in steps of 49~samples ($1/9$ of a bit window), which massively reduces the number of samples that need to be checked. At each position, the 16-bit sync word is checked first and then the 32-bit preamble is checked, aborting as soon as the mismatch count exceeds a specific threshold (max 2~bits in the sync word and max 4~bits in the preamble). Only if both the sync word and preamble match, the position candidate gets scored. Repeat for the whole recording and proceed to the next stage with the best scoring position candidate.
   \item \textbf{Fine alignment:} The best scoring position candidate from the previous stage is then checked in a sample-by-sample approach ($\pm 49$~samples) to find the exact bit boundary indicating the start of the frame.
 \end{itemize}
 
@@ -142,14 +142,173 @@ The project is structured into several modules, each responsible for a specific 
 
 Header files are placed in the \texttt{headers} directory, while implementation files are placed in the \texttt{src} directory. The project directory structure can be found on Figure~\ref{fig:project-structure} in the appendix.
 
-\subsection{}
+\subsection{Module Overview}
 
-\printbibliography
+The entry point of the application is the \texttt{modem.c} file, which handles the parsing of command-line arguments and the consequent branching of the program into either encoding or decoding.
+
+The main pipeline of both branches is implemented in the \texttt{encoder.c} \break and \texttt{decoder.c} modules, specifically the \texttt{encode\_file()} and \texttt{decode\_file()} functions, respectively.
+
+The coding and decoding logic is implemented in the \texttt{hamming-interleave.c (hamming-interleave.h)} module, which contains the functions for Hamming (7,4) encoding and decoding, as well as block interleaving and deinterleaving. It also contains the definitions of the generator and parity-check matrices used for the Hamming (7,4) code. This means that the \texttt{hamming-interleave.c} module is responsible for both directions (encoding and decoding).
+
+Modulation and demodulation of audio samples is the sole responsibility of the \texttt{dsp.c (dsp.h)} module, where, similarly to the \texttt{hamming-interleave.c} module, both directions are implemented in the same module. This module implements the Goertzel algorithm for frequency detection and subsequent demodulation, as well as the generation of audio samples for both bit values.
+
+Lastly, the \texttt{wav-io.c}, \texttt{crc-32.c} and \texttt{matrix.c} modules provide additional functionality for reading and writing WAV files (helper I/O function for \texttt{dr\_wav}), calculating CRC-32 checksums, and bundling some matrix operations, respectively.
+
+\section {Data Structures}
+As specified in the Problem Analysis chapter, the program uses a byte-per-bit representation for the bitstream. This means that we can represent $n$ codewords as a matrix of size $n \times 7$, where each row represents a codeword and each column represents a bit position. The matrix structure is as follows (see Source code~\ref{lst:matrix-struct}):
+
+\begin{code}{C}{Matrix structure definition\label{lst:matrix-struct}}
+  typedef struct
+  {
+    unsigned int rows, cols;  /* Number of rows and columns in the matrix */
+    int **items;              /* Pointer to a 2D array representing the matrix elements */
+  } matrix;
+\end{code}
+
+This matrix structure is implemented using Illiffe vectors, which are often used to avoid the need for expensive multiplication operations when performing address calculation on an array element. The Iliffe vector for a 2-dimensional array is simply a vector of pointers to vectors of data, i.e., the Iliffe vector represents the columns of an array where each column element is a pointer to a row vector~\cite{enwiki:1318707744}.
+
+The module \texttt{matrix.c} provides functions for creating and freeing matrices. The free function specifically is designed to free the entire matrix structure, simplifying memory management in the rest of the program by removing the need to manually free each created matrix in the calling code.
+
+
+\section{Encoding Process}
+This section focuses on describing the encoding process step-by-step, from opening the input file to writing the final WAV file.
+
+The \texttt{encode\_file()} function first opens the input file and checks its size. If the file is valid, it reads the file content into a buffer, which then get turned into a bitstream (byte-per-bit), that consists of 4 parts: the data size (4~bytes; Big-Endian), the data itself ($n \in \langle1, 4096\rangle$~bytes), the CRC-32 checksum (4~bytes; Big-Endian), and potentially padding bytes (0 - 3~bytes; only added to make the bitstream a multiple of 4 bytes). The bitstream then gets sent to the \texttt{hamming-interleave.c} module via the \texttt{construct\_code()} function, which is described in the following subsection.
+
+\subsection{Code Construction and Interleaving}
+Inside the \texttt{hamming-interleave.c} module, the encoding workflow can be split into two parts: Hamming (7,4) encoding and block interleaving.
+
+This is where the matrix structure first becomes relevant. We initialize a matrix \texttt{encoded\_bits} of size $n \times 7$, where $n$ is the number of 4-bit nibbles in the bitstream. Each row of the matrix represents a codeword $c$, computed modulo~2 (i.e., over the field $\mathbb{F}_2$) by multiplying the corresponding 4-bit nibble $u$ with the generator matrix $G$ of the Hamming (7,4) code~\cite{enwiki:1373358800}:
+\[
+c_{1 \times 7} = u_{1 \times 4} \cdot G_{4 \times 7}, \qquad G = \begin{bmatrix}
+   1 & 1 & 1 & 0 & 0 & 0 & 0 \\ 
+   1 & 0 & 0 & 1 & 1 & 0 & 0 \\ 
+   0 & 1 & 0 & 1 & 0 & 1 & 0 \\ 
+   1 & 1 & 0 & 1 & 0 & 0 & 1 
+\end{bmatrix}
+\]
+Each column of the resulting matrix holds a bit position in the resulting codewords.
+
+After all codewords have been computed and stored in the \texttt{encoded\_bits} matrix, the next step is to perform block interleaving~\cite{enwiki:1323647365}. One block is a group of 8 codewords (56 bits) in the \texttt{encoded\_bits} matrix. The interleaving process loops over the matrix block-by-block in a column-major order, copying the bits into a new array \texttt{interleaved\_bits}, effectively transposing the bits within each block (as illustrated in Figure~\ref{fig:interleaving}).
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[>=Stealth]
+    % --- Headers ---
+    \node[anchor=south, font=\footnotesize, align=center] at (3.90, 0.56)
+      {\texttt{encoded\_bits}\\{\scriptsize (Iliffe vector matrix, $n \times 7$)}};
+    \node[anchor=south, font=\footnotesize, align=center] at (8.85, 0.56)
+      {\texttt{interleaved\_bits}\\{\scriptsize (1D array, 56 bits/block)}};
+
+    % --- Soft block emphasis ---
+    \fill[black!3, rounded corners=3pt] (0.98, 0.08) rectangle (5.73, -3.76);
+    \draw[black!25, rounded corners=3pt] (0.98, 0.08) rectangle (5.73, -3.76);
+
+    % Left brace with label bolck
+    \draw[decorate, decoration={brace, amplitude=4.5pt, mirror}, semithick, black!65]
+      (0.45, 0) -- (0.45, -3.68);
+    \node[rotate=90, anchor=south, font=\scriptsize, text=black!75]
+      at (0.22, -1.84) {1 block (8 codewords)};
+
+    % --- Iliffe vector ---
+    \fill[white] (1.06, 0) rectangle (1.50, -3.68);
+    \foreach \r [evaluate=\r as \ytop using {-\r*0.46},
+                 evaluate=\r as \ymid using {-\r*0.46 - 0.23}] in {0,...,7} {
+      \ifnum\r>0
+        \draw[black!30] (1.06, \ytop) -- (1.50, \ytop);
+      \fi
+      \node[anchor=east, font=\scriptsize, text=black!65] at (0.92, \ymid) {$c_{\r}$};
+      \fill[black!70] (1.28, \ymid) circle (1.1pt);
+      \draw[-{Stealth[length=3.5pt, width=2.8pt]}, black!65]
+        (1.28, \ymid) -- (2.11, \ymid);
+    }
+    \draw[semithick, black!75] (1.06, 0) rectangle (1.50, -3.68);
+
+    % Iliffe vector dots
+    \foreach \y in {0.22, 0.34, 0.46, -3.90, -4.02, -4.14} {
+      \fill[black!45] (1.28, \y) circle (0.7pt);
+    }
+
+    % --- matrix 8x7 ---
+    \fill[white]    (2.15, 0) rectangle (5.65, -3.68);
+    \fill[blue!12]  (2.15, 0) rectangle (2.65, -3.68); % p_1
+    \fill[black!7]  (2.65, 0) rectangle (3.15, -3.68); % p_2
+
+    % soft inner grid
+    \foreach \r in {1,...,7} {
+      \draw[black!20] (2.15, -\r*0.46) -- (5.65, -\r*0.46);
+    }
+    \foreach \c in {1,...,6} {
+      \draw[black!20] (2.15+\c*0.50, 0) -- (2.15+\c*0.50, -3.68);
+    }
+    \draw[semithick, black!75] (2.15, 0) rectangle (5.65, -3.68);
+
+    % column headers
+    \foreach \lbl/\cx in {$p_1$/2.40, $p_2$/2.90, $d_1$/3.40, $p_3$/3.90,
+                          $d_2$/4.40, $d_3$/4.90, $d_4$/5.40} {
+      \node[font=\scriptsize, text=black!85] at (\cx, 0.28) {\lbl};
+    }
+
+    % arrows from for column major interleaving
+    \draw[-{Stealth[length=4.5pt, width=3.6pt]}, thick, blue!65!black]
+      (2.40, -0.16) -- (2.40, -3.52);
+    \draw[-{Stealth[length=4.5pt, width=3.6pt]}, thick, black!50]
+      (2.90, -0.16) -- (2.90, -3.52);
+
+    % --- middle arrow ---
+    \draw[-{Stealth[length=5.5pt, width=4.5pt]}, thick, black!75]
+      (6.05, -1.84) -- (7.45, -1.84);
+    \node[above=3pt, font=\scriptsize\bfseries, text=black!85] at (6.75, -1.84) {Interleave};
+    \node[below=3pt, font=\scriptsize, text=black!60] at (6.75, -1.84) {column-major};
+
+    % --- output 1D array ---
+    \fill[blue!12] (7.80,  0.00) rectangle (9.90, -0.92);
+    \fill[black!7] (7.80, -0.92) rectangle (9.90, -1.84);
+    \fill[white]   (7.80, -1.84) rectangle (9.90, -3.68);
+
+    \foreach \ysep in {-0.92, -1.84, -2.76} {
+      \draw[black!45] (7.80, \ysep) -- (9.90, \ysep);
+    }
+    \draw[semithick, black!75] (7.80, 0) rectangle (9.90, -3.68);
+
+    % contents of 1D array
+    \node[font=\scriptsize] at (8.85, -0.46) {$p_{1,0} \dots p_{1,7}$};
+    \node[font=\scriptsize] at (8.85, -1.38) {$p_{2,0} \dots p_{2,7}$};
+    \foreach \dy in {-0.11, 0, 0.11} {
+      \fill[black!60] (8.85, -2.30+\dy) circle (0.7pt);
+    }
+    \node[font=\scriptsize] at (8.85, -3.22) {$d_{4,0} \dots d_{4,7}$};
+
+    % index labels for 1D array
+    \node[anchor=west, font=\tiny\ttfamily, text=black!55] at (9.98, -0.46) {0..7};
+    \node[anchor=west, font=\tiny\ttfamily, text=black!55] at (9.98, -1.38) {8..15};
+    \node[anchor=west, font=\tiny\ttfamily, text=black!55] at (9.98, -3.22) {48..55};
+
+    % 1D array dots
+    \foreach \y in {0.18, 0.29, 0.40, -3.86, -3.97, -4.08} {
+      \fill[black!45] (8.85, \y) circle (0.7pt);
+    }
+  \end{tikzpicture}
+  \caption{Block interleaving of an 8-codeword (56-bit) block from the Iliffe-vector matrix \texttt{encoded\_bits} into the linear array \texttt{interleaved\_bits}}
+  \label{fig:interleaving}
+\end{figure}
+
+The resulting encoded and interleaved bitstream is then returned to the \break\texttt{encode\_file()} function, which proceeds to the next step of modulation described in the next subsection.
+
+
+%\section{Decoding Process}
+
+%\section{Signal Processing}
+
+%\section{Error Handling}
+
+\chapter{User Guide}
+
+\chapter{Conclusion}
+
 
 \appendix
-
 \chapter{Figures}
-
 \begin{figure}[ht]
   \centering
   \begin{minipage}{0.45\textwidth}
@@ -186,5 +345,9 @@ Header files are placed in the \texttt{headers} directory, while implementation 
   \caption{Project directory structure}
   \label{fig:project-structure}
 \end{figure}
+
+\backmatter
+\printbibliography
+\listoflistings
 
 \end{document}
