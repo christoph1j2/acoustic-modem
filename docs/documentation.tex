@@ -15,7 +15,7 @@
   citecolor=black
 }
 \addbibresource{references.bib}
-\usetikzlibrary{arrows.meta, decorations.pathreplacing}
+\usetikzlibrary{arrows.meta, positioning, decorations.pathreplacing}
 
 \begin{document}
 
@@ -130,7 +130,7 @@ This approach also wins over the naive one because it checks the sync word and p
 
 \section{WAV File Read and Write}
 
-To avoid needlessly reinventing the WAV file format, the program uses the \texttt{dr\_wav} library, which is a single-header library, that provides reliable PCM format validation, reading and writing of WAV files. The library is isolated behind a dedicated I/O module to ensure correct compilation under the \texttt{ANSI C} standard.
+To avoid needlessly reinventing the WAV file format, the program uses the \texttt{dr\_wav} \cite{gh:dr_wav} library, which is a single-header library, that provides reliable PCM format validation, reading and writing of WAV files. The library is isolated behind a dedicated I/O module to ensure correct compilation under the \texttt{ANSI C} standard.
 
 \chapter{Implementation}
 
@@ -152,7 +152,7 @@ The coding and decoding logic is implemented in the \texttt{hamming-interleave.c
 
 Modulation and demodulation of audio samples is the sole responsibility of the \texttt{dsp.c (dsp.h)} module, where, similarly to the \texttt{hamming-interleave.c} module, both directions are implemented in the same module. This module implements the Goertzel algorithm for frequency detection and subsequent demodulation, as well as the generation of audio samples for both bit values.
 
-Lastly, the \texttt{wav-io.c}, \texttt{crc-32.c} and \texttt{matrix.c} modules provide additional functionality for reading and writing WAV files (helper I/O function for \texttt{dr\_wav}), calculating CRC-32 checksums, and bundling some matrix operations, respectively.
+Lastly, the \texttt{wav-io.c}, \texttt{crc-32.c} and \texttt{matrix.c} modules provide additional functionality for reading and writing WAV files (helper I/O function for \texttt{dr\_wav}), calculating CRC-32 \cite{enwiki:1388443799} checksums, and bundling some matrix operations, respectively.
 
 \section {Data Structures}
 As specified in the Problem Analysis chapter, the program uses a byte-per-bit representation for the bitstream. This means that we can represent $n$ codewords as a matrix of size $n \times 7$, where each row represents a codeword and each column represents a bit position. The matrix structure is as follows (see Source code~\ref{lst:matrix-struct}):
@@ -179,14 +179,15 @@ The \texttt{encode\_file()} function first opens the input file and checks its s
 Inside the \texttt{hamming-interleave.c} module, the encoding workflow can be split into two parts: Hamming (7,4) encoding and block interleaving.
 
 This is where the matrix structure first becomes relevant. We initialize a matrix \texttt{encoded\_bits} of size $n \times 7$, where $n$ is the number of 4-bit nibbles in the bitstream. Each row of the matrix represents a codeword $c$, computed modulo~2 (i.e., over the field $\mathbb{F}_2$) by multiplying the corresponding 4-bit nibble $u$ with the generator matrix $G$ of the Hamming (7,4) code~\cite{enwiki:1373358800}:
-\[
-c_{1 \times 7} = u_{1 \times 4} \cdot G_{4 \times 7}, \qquad G = \begin{bmatrix}
-   1 & 1 & 1 & 0 & 0 & 0 & 0 \\ 
-   1 & 0 & 0 & 1 & 1 & 0 & 0 \\ 
-   0 & 1 & 0 & 1 & 0 & 1 & 0 \\ 
-   1 & 1 & 0 & 1 & 0 & 0 & 1 
-\end{bmatrix}
-\]
+\begin{equation}
+  c_{1 \times 7} = u_{1 \times 4} \cdot G_{4 \times 7}, \qquad G = \begin{bmatrix}
+    1 & 1 & 1 & 0 & 0 & 0 & 0 \\ 
+    1 & 0 & 0 & 1 & 1 & 0 & 0 \\ 
+    0 & 1 & 0 & 1 & 0 & 1 & 0 \\ 
+    1 & 1 & 0 & 1 & 0 & 0 & 1 
+  \end{bmatrix}
+  \label{eq:hamming-encoding}
+\end{equation}
 Each column of the resulting matrix holds a bit position in the resulting codewords.
 
 After all codewords have been computed and stored in the \texttt{encoded\_bits} matrix, the next step is to perform block interleaving~\cite{enwiki:1323647365}. One block is a group of 8 codewords (56 bits) in the \texttt{encoded\_bits} matrix. The interleaving process loops over the matrix block-by-block in a column-major order, copying the bits into a new array \texttt{interleaved\_bits}, effectively transposing the bits within each block (as illustrated in Figure~\ref{fig:interleaving}).
@@ -293,10 +294,63 @@ After all codewords have been computed and stored in the \texttt{encoded\_bits} 
   \label{fig:interleaving}
 \end{figure}
 
-The resulting encoded and interleaved bitstream is then returned to the \break\texttt{encode\_file()} function, which proceeds to the next step of modulation described in the next subsection.
+The resulting encoded and interleaved bitstream is then returned to the \break\texttt{encode\_file()} function, where the 32 bit preamble and 16 bit sync word are pre\-pended to the bitstream via the \texttt{create\_frame()} function (refer to Figure~\ref{fig:frame} to see the final form of the frame), which then proceeds to the next step of modulation described in the next subsection.
+
+\subsection{Modulation and WAV File Writing}
+
+Modulation is performed in the \texttt{dsp.c} module, specifically the \texttt{sample\_bits()} function. The function first precomputes the two lookup tables (LUTs) for the two frequencies (1200~Hz and 2200~Hz), which are used for 1 and 0 bits, respectively. Both LUTs contain 441~samples and are generated using the function:
+\begin{equation}  
+  x_{n} = A \sin \left( \frac{2\pi f n}{44 100} \right),
+  \label{eq:sample-generation}
+\end{equation}
+where $n = 0, 1, \dots, 440$ is the sample index, $f$ is the tone frequency ($1200$~Hz or $2200$~Hz) and $A$ is the amplitude of the signal ($16 383$).
+
+According to the project specification, the sampled signal must have $4410$ silent samples at the beginning and end of the recording. The function therefore allocates a buffer of size $4410 + \left( 441 \cdot \text{frame\_length} \right) + 4410$ samples using \texttt{calloc()}, which initializes the buffer with zeros. We then loop over the entire frame bitstream and copy the corresponding LUT into the output buffer for each bit between the silent samples. 
+
+This output buffer of samples is then, again, returned to the \texttt{encode\_file()} function and, finally, the buffer is written to a WAV file using the \texttt{dr\_wav} library, after which the program exits successfully.
 
 
-%\section{Decoding Process}
+
+\section{Decoding Process}
+This section focuses on the other, more complex, branch of the program, which is decoding a WAV file back into a data file.
+
+The \texttt{decode\_file()} function first opens the input WAV file and reads the samples into a buffer. It then proceeds to find the start of the frame using the two-stage \break coarse-to-fine approach already described in the Problem Analysis chapter. After the start of the frame is found, the position in the buffer is shifted by 48~bits (21168~samples) to skip the preamble and sync word. 
+
+The next step is to demodulate the individual sections of the encoded and interleaved part of the frame using Goertzel's algorithm, decode the demodulated bitstream and write to an output file, which is described in following subsections. 
+
+The demodulation, deinterleaving and decoding must be done for the length section of the frame first, otherwise the program would not know how many bytes to expect in the data section of the frame, this is implemented in the \texttt{extract\_length()} function. After the length section is decoded, the program can proceed to demodulate, deinterleave and decode the data section and the CRC-32 checksum section of the frame, which is implemented in the \texttt{extract\_data()} function.
+
+Lastly, the program checks if the calculated CRC-32 checksum matches the received (decoded) checksum. If they match, the output file can be written and the program exits successfully.
+
+\subsection{Demodulation using the Goertzel Algorithm and FSK}
+When demodulating, we use functions from the \texttt{dsp.c} module, where three key functions are implemented: \texttt{goertzel\_coeff()}, \texttt{goertzel\_energy()} and \texttt{decode\_bit\_at()}. The first function calculates the Goertzel coefficient for a given frequency $f$:
+\begin{equation}
+  \text{coeff} = 2 \cdot \cos \left( \omega \right), \qquad \omega = \frac{2 \pi f}{44100}
+  \label{eq:goertzel-coeff}
+\end{equation}
+The \texttt{goertzel\_energy()} function implements the Goertzel algorithm to calculate the energy of a given frequency $f$ in a window of 441 samples, which is calculated as seen in the following source code~(\ref{lst:goertzel-algorithm}).
+\begin{code}{C}{Goertzel Algorithm\label{lst:goertzel-algorithm}}
+  static double goertzel_energy(const short *samples, int sample_count, double coeff)
+  {
+    double s0 = 0.0, s1 = 0.0, s2 = 0.0;
+    int i;
+
+    for (i = 0; i < sample_count; i++)
+    {
+      s0 = samples[i] + coeff * s1 - s2;
+      s2 = s1;
+      s1 = s0;
+    }
+
+    return (s1 * s1) + (s2 * s2) - (coeff * s1 * s2);
+  }
+\end{code}
+The function parameters represent the pointer to the sample buffer, the number of samples in the buffer ($441$) and the Goertzel coefficient for the frequency of interest ($1200$~Hz and $2200$~Hz) calculated by the \texttt{goertzel\_coeff()} function described earlier (see Equation~\ref{eq:goertzel-coeff}). The return value is the energy of the desired frequency in the given sample window.
+
+In Frequency Shift Keying (FSK) \cite{enwiki:1386982390}, the bit value is determined by comparing the energies of the two frequencies. The \texttt{decode\_bit\_at()} function implements this logic, returning a bit value of 0 or 1 based on which frequency has higher energy in the given sample window. The decoded bits are then stored in the Iliffe vector matrix \texttt{extracted\_bits} of size $n \times 7$, where $n$ is the number of expected codewords in the section being demodulated.
+
+\subsection{Deinterleaving and Hamming (7,4) Decoding}
+Inside the \texttt{hamming-interleave.c} module, the decoding workflow can be split into two parts: block deinterleaving and Hamming (7,4) decoding.
 
 %\section{Signal Processing}
 
@@ -309,9 +363,10 @@ The resulting encoded and interleaved bitstream is then returned to the \break\t
 
 \appendix
 \chapter{Figures}
-\begin{figure}[ht]
+\begin{figure}[!ht]
   \centering
-  \begin{minipage}{0.45\textwidth}
+  \scalebox{0.8}{%
+  \begin{minipage}{0.4\textwidth}
     \dirtree{%
       .1 acoustic-modem/.
       .2 headers/.
@@ -341,13 +396,69 @@ The resulting encoded and interleaved bitstream is then returned to the \break\t
       .2 Makefile.
       .2 Makefile.win.
     }
-  \end{minipage}
+  \end{minipage}%
+  }
   \caption{Project directory structure}
   \label{fig:project-structure}
 \end{figure}
 
+\begin{figure}[!ht]
+  \centering
+  \scalebox{0.8}{%
+  \begin{tikzpicture}[
+    node distance=0pt,
+    every label/.style={font=\footnotesize},
+    box/.style={
+      draw,
+      minimum height=0.9cm,
+      outer sep=0pt,
+      font=\ttfamily,
+      text height=1.5ex,
+      text depth=0.25ex
+    }
+  ]
+    \node[box, minimum width=2cm, fill=blue!10, label=below:{$32$~bits}]
+    (preamble) {preamble};
+
+    \node[box, minimum width=1.5cm, fill=red!10, right=of preamble, label=below:{$16$~bits}]
+    (sync) {sync};
+
+    \node[box, minimum width=2cm, fill=green!10, right=of sync, label=below:{$4$~B}]
+    (length) {length};
+
+    \node[box, minimum width=4cm, fill=gray!10, right=of length, label=below:{$n$~B}]
+    (data) {data};
+
+    \node[box, minimum width=2cm, fill=orange!10, right=of data, label=below:{$4$~B}]
+    (crc) {CRC-32};
+
+    \node[box, minimum width=1.5cm, fill=white!10, right=of crc, label=below:{$0$-$3$~B}]
+    (padding) {$0$};
+
+    \draw[
+      decorate,
+      decoration={brace, amplitude=5pt, raise=4pt},
+      shorten <=1pt,
+      shorten >=1pt
+    ] (preamble.north west) -- (sync.north east)
+      node[midway, above=10pt, font=\footnotesize] {prepended part};
+
+    \draw[
+      decorate,
+      decoration={brace, amplitude=5pt, raise=4pt},
+      shorten <=1pt,
+      shorten >=1pt
+    ] (length.north west) -- (padding.north east)
+      node[midway, above=10pt, font=\footnotesize] {Hamming (7,4) encoded and interleaved bitstream};
+  \end{tikzpicture}%
+  }
+  \caption{Final form of the frame to be modulated}
+  \label{fig:frame}
+\end{figure}
+
 \backmatter
 \printbibliography
+\listoffigures
 \listoflistings
 
 \end{document}
