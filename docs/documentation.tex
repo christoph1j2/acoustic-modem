@@ -49,7 +49,7 @@ There are two main approaches to representing a bitstream that come to mind.
 This approach would involve packing multiple bits into a single byte.
 \begin{itemize}
   \item \textbf{Pros:} This method is more memory efficient, as it minimizes the amount of space required to store the bitstream.
-  \item \textbf{Cons:} The Hamming (7,4) code~\cite{enwiki:1373358800} maps 4-bit nibbles to 7-bit codewords, which would require complex bit manipulation and handle cross-byte boundaries during matrix multiplication and transposition operations, which are needed for encoding and decoding.
+  \item \textbf{Cons:} The Hamming (7,4) code~\cite{enwiki:1373358800} maps 4-bit nibbles to 7-bit codewords, which would require complex bit manipulation and handling of cross-byte boundaries during matrix multiplication and transposition operations, which are needed for encoding and decoding.
 \end{itemize}
 
 \subsection{Byte-per-Bit Representation (Chosen Approach)}
@@ -59,12 +59,12 @@ This approach allows us to represent each bit as a separate byte.
   \item \textbf{Cons:} This method is less memory efficient, as it requires more space to store the bitstream.
 \end{itemize}
 
-Although the byte-per-bit representation uses 8 times more memory than bit packing, the maximum input size is limited to 4096~B, and each bit consequently modulated into 441 16-bit audio samples (882~B per bit). The difference in memory usage is therefore negligible on modern computers, and this approach was chosen for its readability and simpler implementation.
+Although the byte-per-bit representation uses 8 times more memory than bit packing, the maximum input size is limited to 4096~B, and each bit is subsequently modulated into 441 16-bit audio samples (882~B per bit). The difference in memory usage is therefore negligible on modern computers, and this approach was chosen for its readability and simpler implementation.
 
 
 \section{Tone Generation}
 
-There have to be two distinct tones for the binary values ~\texttt{0} and ~\texttt{1}. The chosen frequencies according to the assignment are 2200~Hz for~\texttt{0} and 1200~Hz for~\texttt{1}. The tones are generated using a sine wave function, which is calculated for each sample based on the desired frequency and sample rate (44100~Hz) with a symbol duration of 10~ms (441~samples per bit).
+There have to be two distinct tones for the binary values~\texttt{0} and~\texttt{1}. The chosen frequencies according to the assignment are 2200~Hz for~\texttt{0} and 1200~Hz for~\texttt{1}. The tones are generated using a sine wave function, which is calculated for each sample based on the desired frequency and sample rate (44100~Hz) with a symbol duration of 10~ms (441~samples per bit).
 A key property of these parameters is that a 441~sample window contains an exact integer number of cycles for both frequencies (22 full periods for~\texttt{0} and 12 full periods for~\texttt{1}). Every symbol therefore starts and ends at zero phase, ensuring that the signal is continuous.
 
 Two approaches were considered for generating these samples:
@@ -77,20 +77,20 @@ As every bit~\texttt{0} and every bit~\texttt{1} produces the exact same sequenc
 
 \begin{itemize}
   \item \textbf{Minimal memory cost:} The two LUTs require only 1764~B of memory, which is negligible.
-  \item \textbf{Higher Performance:} The expensive trigonometric calculations are perfromed only 882 times in total regardless of the input size, which is a significant performance improvement over the runtime computation approach.
+  \item \textbf{Higher performance:} The expensive trigonometric calculations are performed only 882 times in total regardless of the input size, which is a significant performance improvement over the runtime computation approach.
 \end{itemize}
 
 \break
 \section{Frequency Demodulation}
 
-During decoding, the received audio signal must be demodulated to recover the original bitstream. Each 441~sample window must be realiably classified as either bit~\texttt{0} (2200~Hz) or bit~\texttt{1} (1200~Hz), even with heavy noise, reduces signal amplitude or a DC offset. Three approaches were considered for this task.
+During decoding, the received audio signal must be demodulated to recover the original bitstream. Each 441~sample window must be reliably classified as either bit~\texttt{0} (2200~Hz) or bit~\texttt{1} (1200~Hz), even with heavy noise, reduced signal amplitude or a DC offset. Three approaches were considered for this task.
 
 \subsection{Zero-Crossing Detection}
 This approach counts the number of zero crossings in each 441~sample window. The number of zero crossings is then compared to the expected number of zero crossings for each frequency (24 for 1200~Hz and 44 for 2200~Hz). The bit is classified based on which expected number is closer to the actual count.
 
 \begin{itemize}
   \item \textbf{Pros:} This method is simple to implement and requires minimal computational resources.
-  \item \textbf{Cons:} This method is highly sensitive to noise, signal variations. DC offset presence completely breaks this method, as it can cause the signal to never cross zero, resulting in a zero crossing count of 0.
+  \item \textbf{Cons:} This method is highly sensitive to noise and signal variations. DC offset presence completely breaks this method, as it can cause the signal to never cross zero, resulting in a zero crossing count of 0.
 \end{itemize}
 
 \subsection{Fast Fourier Transform (FFT)}
@@ -119,18 +119,18 @@ Take the first 48~bit (21168~samples) window of the recording and check if they 
 This approach is very simple to implement, but it is also very inefficient and unreliable. It requires checking every possible sample in the recording, which takes a very long time for longer recordings. Moreover, if the recording does not contain a valid frame, this approach would brute-force scan the entire recording, performing redundant work over millions of samples.
 
 \subsection{Optimized Two-Stage Coarse-to-Fine Approach (Chosen Approach)}
-To optimize the frame synchronization process, it was needed to reduce the number of samples that need to be checked. This was achieved by implementing a two-stage coarse-to-fine approach.
+To optimize the frame synchronization process, it was necessary to reduce the number of samples that need to be checked. This was achieved by implementing a two-stage coarse-to-fine approach.
 
 \begin{itemize}
   \item \textbf{Coarse scan:} The recording is first scanned in steps of 49~samples ($1/9$ of a bit window), which massively reduces the number of samples that need to be checked. At each position, the 16-bit sync word is checked first and then the 32-bit preamble is checked, aborting as soon as the mismatch count exceeds a specific threshold (max 2~bits in the sync word and max 4~bits in the preamble). Only if both the sync word and preamble match, the position candidate gets scored. Repeat for the whole recording and proceed to the next stage with the best scoring position candidate.
   \item \textbf{Fine alignment:} The best scoring position candidate from the previous stage is then checked in a sample-by-sample approach ($\pm 49$~samples) to find the exact bit boundary indicating the start of the frame.
 \end{itemize}
 
-This approach also wins over the naive one because it checks the sync word and preamble with separate error tolerances (meaning both the sync word and preamble have their own templates), this ensures that a false recording containing only the preamble does not get falsely detected as a valid frame.
+This approach also wins over the naive one because it checks the sync word and preamble with separate error tolerances (meaning both the sync word and preamble have their own templates). This ensures that a false recording containing only the preamble does not get falsely detected as a valid frame.
 
 \section{WAV File Read and Write}
 
-To avoid needlessly reinventing the WAV file format, the program uses the \texttt{dr\_wav} \cite{gh:dr_wav} library, which is a single-header library, that provides reliable PCM format validation, reading and writing of WAV files. The library is isolated behind a dedicated I/O module to ensure correct compilation under the \texttt{ANSI C} standard.
+To avoid needlessly reinventing the WAV file format, the program uses the \texttt{dr\_wav}~\cite{gh:dr_wav} library, which is a single-header library that provides reliable PCM format validation, reading and writing of WAV files. The library is isolated behind a dedicated I/O module to ensure correct compilation under the \texttt{ANSI C} standard.
 
 \chapter{Implementation}
 
@@ -152,7 +152,7 @@ The coding and decoding logic is implemented in the \texttt{hamming-interleave.c
 
 Modulation and demodulation of audio samples is the sole responsibility of the \texttt{dsp.c (dsp.h)} module, where, similarly to the \texttt{hamming-interleave.c} module, both directions are implemented in the same module. This module implements the Goertzel algorithm for frequency detection and subsequent demodulation, as well as the generation of audio samples for both bit values.
 
-Lastly, the \texttt{wav-io.c}, \texttt{crc-32.c} and \texttt{matrix.c} modules provide additional functionality for reading and writing WAV files (helper I/O function for \texttt{dr\_wav}), calculating CRC-32 \cite{enwiki:1388443799} checksums, and bundling some matrix operations, respectively.
+Lastly, the \texttt{wav-io.c}, \texttt{crc-32.c} and \texttt{matrix.c} modules provide additional functionality for reading and writing WAV files (helper I/O function for \texttt{dr\_wav}), calculating CRC-32~\cite{enwiki:1388443799} checksums, and bundling some matrix operations, respectively.
 
 \section {Data Structures}
 As specified in the Problem Analysis chapter, the program uses a byte-per-bit representation for the bitstream. This means that we can represent $n$ codewords as a matrix of size $n \times 7$, where each row represents a codeword and each column represents a bit position. The matrix structure is as follows (see Source code~\ref{lst:matrix-struct}):
@@ -165,7 +165,7 @@ As specified in the Problem Analysis chapter, the program uses a byte-per-bit re
   } matrix;
 \end{code}
 
-This matrix structure is implemented using Illiffe vectors, which are often used to avoid the need for expensive multiplication operations when performing address calculation on an array element. The Iliffe vector for a 2-dimensional array is simply a vector of pointers to vectors of data, i.e., the Iliffe vector represents the columns of an array where each column element is a pointer to a row vector~\cite{enwiki:1318707744}.
+This matrix structure is implemented using Iliffe vectors, which are often used to avoid the need for expensive multiplication operations when performing address calculation on an array element. The Iliffe vector for a 2-dimensional array is simply a vector of pointers to vectors of data, i.e., the Iliffe vector represents the columns of an array where each column element is a pointer to a row vector~\cite{enwiki:1318707744}.
 
 The module \texttt{matrix.c} provides functions for creating and freeing matrices. The free function specifically is designed to free the entire matrix structure, simplifying memory management in the rest of the program by removing the need to manually free each created matrix in the calling code.
 
@@ -173,7 +173,7 @@ The module \texttt{matrix.c} provides functions for creating and freeing matrice
 \section{Encoding Process}
 This section focuses on describing the encoding process step-by-step, from opening the input file to writing the final WAV file (see Figure~\ref{fig:encoding-pipeline} in the appendix).
 
-The \texttt{encode\_file()} function first opens the input file and checks its size. If the file is valid, it reads the file content into a buffer, which then get turned into a bitstream (byte-per-bit), that consists of 4 parts: the data size (4~bytes; Big-Endian), the data itself ($n \in \langle1, 4096\rangle$~bytes), the CRC-32 checksum (4~bytes; Big-Endian), and potentially padding bytes (0 - 3~bytes; only added to make the bitstream a multiple of 4 bytes). The bitstream then gets sent to the \texttt{hamming-interleave.c} module via the \texttt{construct\_code()} function, which is described in the following subsection.
+The \texttt{encode\_file()} function first opens the input file and checks its size. If the file is valid, it reads the file content into a buffer, which then gets turned into a bitstream (byte-per-bit), which consists of 4 parts: the data size (4~bytes; Big-Endian), the data itself ($n \in \langle1, 4096\rangle$~bytes), the CRC-32 checksum (4~bytes; Big-Endian), and potentially padding bytes (0--3~bytes; only added to make the bitstream a multiple of 4 bytes). The bitstream then gets sent to the \texttt{hamming-interleave.c} module via the \texttt{construct\_code()} function, which is described in the following subsection.
 
 \subsection{Code Construction and Interleaving}
 Inside the \texttt{hamming-interleave.c} module, the encoding workflow can be split into two parts: Hamming (7,4) encoding and block interleaving.
@@ -318,7 +318,7 @@ The \texttt{decode\_file()} function first opens the input WAV file and reads th
 
 The next step is to demodulate the individual sections of the encoded and interleaved part of the frame using Goertzel's algorithm, decode the demodulated bitstream and write to an output file, which is described in following subsections. 
 
-The demodulation, deinterleaving and decoding must be done for the length section of the frame first, otherwise the program would not know how many bytes to expect in the data section of the frame, this is implemented in the \texttt{extract\_length()} function. After the length section is decoded, the program can proceed to demodulate, deinterleave and decode the data section and the CRC-32 checksum section of the frame, which is implemented in the \texttt{extract\_data()} function.
+The demodulation, deinterleaving and decoding must be done for the length section of the frame first, otherwise the program would not know how many bytes to expect in the data section of the frame; this is implemented in the \texttt{extract\_length()} function. After the length section is decoded, the program can proceed to demodulate, deinterleave and decode the data section and the CRC-32 checksum section of the frame, which is implemented in the \texttt{extract\_data()} function.
 
 Lastly, the program checks if the calculated CRC-32 checksum matches the received (decoded) checksum. If they match, the output file can be written and the program exits successfully.
 
@@ -328,7 +328,7 @@ When demodulating, we use functions from the \texttt{dsp.c} module, where three 
   \text{coeff} = 2 \cdot \cos \left( \omega \right), \qquad \omega = \frac{2 \pi f}{44100}
   \label{eq:goertzel-coeff}
 \end{equation}
-The \texttt{goertzel\_energy()} function implements the Goertzel algorithm to calculate the energy of a given frequency $f$ in a window of 441 samples, which is calculated as seen in the following source code~(\ref{lst:goertzel-algorithm}).
+The \texttt{goertzel\_energy()} function implements the Goertzel algorithm to calculate the energy of a given frequency $f$ in a window of 441 samples, which is calculated as seen in the following Source code~\ref{lst:goertzel-algorithm}.
 \begin{code}{C}{Goertzel Algorithm\label{lst:goertzel-algorithm}}
   static double goertzel_energy(const short *samples, int sample_count, double coeff)
   {
@@ -347,12 +347,12 @@ The \texttt{goertzel\_energy()} function implements the Goertzel algorithm to ca
 \end{code}
 The function parameters represent the pointer to the sample buffer, the number of samples in the buffer ($441$) and the Goertzel coefficient for the frequency of interest ($1200$~Hz and $2200$~Hz) calculated by the \texttt{goertzel\_coeff()} function described earlier (see Equation~\ref{eq:goertzel-coeff}). The return value is the energy of the desired frequency in the given sample window.
 
-In Frequency Shift Keying (FSK) \cite{enwiki:1386982390}, the bit value is determined by comparing the energies of the two frequencies. The \texttt{decode\_bit\_at()} function implements this logic, returning a bit value of 0 or 1 based on which frequency has higher energy in the given sample window. The decoded bits are then stored in the Iliffe vector matrix \texttt{extracted\_bits} of size $n \times 7$, where $n$ is the number of expected codewords in the section being demodulated.
+In Frequency Shift Keying (FSK)~\cite{enwiki:1386982390}, the bit value is determined by comparing the energies of the two frequencies. The \texttt{decode\_bit\_at()} function implements this logic, returning a bit value of 0 or 1 based on which frequency has higher energy in the given sample window. The decoded bits are then stored in the Iliffe vector matrix \texttt{extracted\_bits} of size $n \times 7$, where $n$ is the number of expected codewords in the section being demodulated.
 
 \subsection{Deinterleaving and Hamming (7,4) Decoding}
 Inside the \texttt{hamming-interleave.c} module, the decoding workflow can be split into two parts: block deinterleaving and Hamming (7,4) decoding.
 
-The matrix of demodulated bits is first deinterleaved block-by-block. As the matrix is already demodulated in a column-major order, the deinterleaving process simply copies the bits into the output buffer \texttt{deinterleaved\_bits} in a row-major order - so the inverse of the process described in the encoding section (as illustrated in Figure \ref{fig:deinterleaving}).
+The matrix of demodulated bits is first deinterleaved block-by-block. As the matrix is already demodulated in a column-major order, the deinterleaving process simply copies the bits into the output buffer \texttt{deinterleaved\_bits} in a row-major order - so the inverse of the process described in the encoding section (as illustrated in Figure~\ref{fig:deinterleaving}).
 \begin{figure}[htbp]
   \centering
   \begin{tikzpicture}[>=Stealth]
@@ -474,9 +474,9 @@ Before processing the input file, the program checks if the file exists and if i
 
 The output file is opened if and only if all previous checks pass and nothing in the processing of the input file fails, meaning the program will not create an empty or corrupted file.
 
-The program is designed to handle many different scenarios during the decoding process. For example, if the preamble and sync word are not found and the frame is thus empty, the program exits with a return code~$20$. If the length section of the frame is invalid (i.e., the length is not in the range of $1$ to $4096$~bytes), or if the CRC-32 checksum does not match the calculated checksum, the program exits with a return code~$21$. The program also handles the edge case where there isn't enough samples in the WAV file for the last bit of the frame, in which case the rest of the window is padded with zeros instead of reading out-of-bounds memory.
+The program is designed to handle many different scenarios during the decoding process. For example, if the preamble and sync word are not found and the frame is thus empty, the program exits with a return code~$20$. If the length section of the frame is invalid (i.e., the length is not in the range of $1$ to $4096$~bytes), or if the CRC-32 checksum does not match the calculated checksum, the program exits with a return code~$21$. The program also handles the edge case where there are not enough samples in the WAV file for the last bit of the frame, in which case the rest of the window is padded with zeros instead of reading out-of-bounds memory.
 
-Every dynamically allocated memory is freed before the program exits and handled with \texttt{NULL} checks if the allocation fails. All error messages are printed to \texttt{stderr} and the program returns specific exit codes for different error scenarios, which are documented in Table \ref{tab:error-codes}.
+All dynamically allocated memory is freed before the program exits and handled with \texttt{NULL} checks if the allocation fails. All error messages are printed to \texttt{stderr} and the program returns specific exit codes for different error scenarios, which are documented in Table~\ref{tab:error-codes}.
 
 
 \chapter{User Guide}
@@ -484,7 +484,7 @@ Every dynamically allocated memory is freed before the program exits and handled
 The application is a command-line tool that can be run in either encoding or decoding mode. The user must specify the input file, output file, and the mode of operation using command-line arguments.
 
 \section{Compilation}
-The application is written in the C programming language (standard C89) and has one external dependency (\texttt{dr\_wav.h}), that is however included in the source code and does not require any additional installation. For compilation, a C compiler is required, such as \texttt{GCC}, \texttt{MSVC} or \texttt{Clang} as well as \texttt{Make} for building the project.
+The application is written in the C programming language (standard C89) and has one external dependency (\texttt{dr\_wav.h}), which is, however included in the source code and does not require any additional installation. For compilation, a C compiler is required, specifically \texttt{GCC} (e.g., via MinGW on Windows) as well as \texttt{Make} for building the project.
 
 \subsection{Linux / macOS Systems}
 On Linux and macOS systems, the application can be compiled using the provided \texttt{Makefile} by running the following command in the terminal:
@@ -507,7 +507,7 @@ To clean the build artifacts, run the following:
 \end{code}
 
 \section{Usage}
-The application can be run in either encoding or decoding mode. The user must specify the input file, output file, and the mode of operation using command-line arguments, specifically \texttt{-e} for encoding and \texttt{-d} for decoding. The output file must be specified using the \texttt{-o} argument. The files  themselves are specified as arguments right after the flags.
+The application can be run in either encoding or decoding mode. The user must specify the input file, output file, and the mode of operation using command-line arguments, specifically \texttt{-e} for encoding and \texttt{-d} for decoding. The output file must be specified using the \texttt{-o} argument. The files  themselves are specified as arguments right after the flags. To see the full list of exit codes and their meanings, see Table~\ref{tab:error-codes} in the appendix.
 
 \subsection{Encoding Mode}
 In encoding mode, the application takes an input file of virtually any format and encodes it into a WAV file. The user must specify the input file using the \texttt{-e} flag and the output file using the \texttt{-o} flag. The encoding mode can be invoked, for example, with the following command:
@@ -527,36 +527,11 @@ Within the scope of this project, I designed and implemented a simple acoustic m
 
 In the process of developing the application, I leaned on several concepts being covered in the Theoretical Computer Science (KIV/TI) course running in parallel with this course, specifically the topics of Hamming codes, error detection and correction.
 
-The project was the most interesting and I definitely learned many new things, especially in the area of digital signal processing, which I had no prior experience with. I also learned a lot about the C programming language and low-level programming in general, as well as how to use the \LaTeX{} typesetting system for writing technical documentation.
+The project was very interesting and I definitely learned many new things, especially in the area of digital signal processing, which I had no prior experience with. I also learned a lot about the C programming language and low-level programming in general, as well as how to use the \LaTeX{} typesetting system for writing technical documentation.
 
 I hope that the project fulfills the requirements and shows that I have learned the foundations of low-level programming.
 
 \appendix
-\chapter{Tables}
-\begin{table}[ht]
-  \centering
-  \caption{Overview of program return codes and corresponding output messages}
-  \label{tab:error-codes}
-  \footnotesize
-  \begin{tabular}{c l p{6.2cm}}
-    \toprule[1.5pt]
-    \textbf{Code} & \textbf{Output message} & \textbf{Condition} \\
-    \midrule
-    \texttt{0}  & \textit{Encoded/Decoded summary}    & Successful execution (printed to \texttt{stdout}). \\
-    \texttt{1}  & \texttt{Input file not found!}      & Input file specified via \texttt{-e} or \texttt{-d} does not exist. \\
-    \texttt{2}  & \texttt{Invalid output destination!} & Output path does not exist or cannot be written to (e.g., a directory). \\
-    \texttt{3}  & \textit{Usage / help message}       & Invalid arguments (missing or combined \texttt{-e}/\texttt{-d}, or missing \texttt{-o}). \\
-    \texttt{4}  & \texttt{Invalid input size!}        & Input file in \texttt{-e} mode is empty or larger than 4\,096\,B. \\
-    \addlinespace
-    \texttt{10} & \texttt{Unsupported WAV format!}    & WAV parameters do not match mono, 44\,100\,Hz, 16-bit signed PCM. \\
-    \texttt{11} & \texttt{Invalid WAV file!}          & Input is not a valid WAV file or contains zero samples. \\
-    \addlinespace
-    \texttt{20} & \texttt{No signal detected!}        & No valid frame was found in the recording. \\
-    \texttt{21} & \texttt{Corrupted data!}            & CRC-32 mismatch, decoded length outside 1--4\,096\,B, or truncated frame. \\
-    \bottomrule[1.5pt]
-  \end{tabular}
-\end{table}
-
 \chapter{Figures}
 \begin{figure}[!ht]
   \centering
@@ -745,28 +720,53 @@ I hope that the project fulfills the requirements and shows that I have learned 
 
 \chapter{Listings}
 
-\setuxprompt{christoph1j2@Desktop}{~/acoustic-modem}
+\setuxprompt{christoph1j2@Desktop}{\textasciitilde/acoustic-modem}
 \begin{console}{Example of encoding a file in the terminal\label{lst:encoding-example}}
 `\uxprompt`./modem.exe -e input_file.png -o output.wav
-Encoded 2048 B into 289.20 s of audio.
+Encoded 404 B into 58.36 s of audio.
 `\uxprompt`echo $?
 0
 `\uxprompt`
 \end{console}
 
-\setuxprompt{christoph1j2@Desktop}{~/acoustic-modem}
+\setuxprompt{christoph1j2@Desktop}{\textasciitilde/acoustic-modem}
 \begin{console}{Example of decoding a WAV recording in the terminal\label{lst:decoding-example}}
 `\uxprompt`./modem.exe -d input.wav -o output_file.png
-Decoded 2048 B from 289.20 s of audio.
+Decoded 404 B from 58.36 s of audio.
 `\uxprompt`echo $?
 0
 `\uxprompt`
 \end{console}
+
+\chapter{Tables}
+\begin{table}[ht]
+  \centering
+  \caption{Overview of program return codes and corresponding output messages}
+  \label{tab:error-codes}
+  \footnotesize
+  \begin{tabular}{c l p{6.2cm}}
+    \toprule[1.5pt]
+    \textbf{Code} & \textbf{Output message} & \textbf{Condition} \\
+    \midrule
+    \texttt{0}  & \textit{Encoded/Decoded summary}    & Successful execution (printed to \texttt{stdout}). \\
+    \texttt{1}  & \texttt{Input file not found!}      & Input file specified via \texttt{-e} or \texttt{-d} does not exist. \\
+    \texttt{2}  & \texttt{Invalid output destination!} & Output path does not exist or cannot be written to (e.g., a directory). \\
+    \texttt{3}  & \textit{Usage / help message}       & Invalid arguments (missing or combined \texttt{-e}/\texttt{-d}, or missing \texttt{-o}). \\
+    \texttt{4}  & \texttt{Invalid input size!}        & Input file in \texttt{-e} mode is empty or larger than 4\,096\,B. \\
+    \addlinespace
+    \texttt{10} & \texttt{Unsupported WAV format!}    & WAV parameters do not match mono, 44\,100\,Hz, 16-bit signed PCM. \\
+    \texttt{11} & \texttt{Invalid WAV file!}          & Input is not a valid WAV file or contains zero samples. \\
+    \addlinespace
+    \texttt{20} & \texttt{No signal detected!}        & No valid frame was found in the recording. \\
+    \texttt{21} & \texttt{Corrupted data!}            & CRC-32 mismatch, decoded length outside 1--4\,096\,B, or truncated frame. \\
+    \bottomrule[1.5pt]
+  \end{tabular}
+\end{table}
 
 \backmatter
 \printbibliography
-\listoftables
 \listoffigures
 \listoflistings
+\listoftables
 
 \end{document}
