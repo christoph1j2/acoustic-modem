@@ -171,7 +171,7 @@ The module \texttt{matrix.c} provides functions for creating and freeing matrice
 
 
 \section{Encoding Process}
-This section focuses on describing the encoding process step-by-step, from opening the input file to writing the final WAV file.
+This section focuses on describing the encoding process step-by-step, from opening the input file to writing the final WAV file (see Figure~\ref{fig:encoding-pipeline} in the appendix).
 
 The \texttt{encode\_file()} function first opens the input file and checks its size. If the file is valid, it reads the file content into a buffer, which then get turned into a bitstream (byte-per-bit), that consists of 4 parts: the data size (4~bytes; Big-Endian), the data itself ($n \in \langle1, 4096\rangle$~bytes), the CRC-32 checksum (4~bytes; Big-Endian), and potentially padding bytes (0 - 3~bytes; only added to make the bitstream a multiple of 4 bytes). The bitstream then gets sent to the \texttt{hamming-interleave.c} module via the \texttt{construct\_code()} function, which is described in the following subsection.
 
@@ -312,7 +312,7 @@ This output buffer of samples is then, again, returned to the \texttt{encode\_fi
 
 
 \section{Decoding Process}
-This section focuses on the other, more complex, branch of the program, which is decoding a WAV file back into a data file.
+This section focuses on the other, more complex, branch of the program, which is decoding a WAV file back into a data file (see Figure~\ref{fig:decoding-pipeline} in the appendix).
 
 The \texttt{decode\_file()} function first opens the input WAV file and reads the samples into a buffer. It then proceeds to find the start of the frame using the two-stage \break coarse-to-fine approach already described in the Problem Analysis chapter. After the start of the frame is found, the position in the buffer is shifted by 48~bits (21168~samples) to skip the preamble and sync word. 
 
@@ -352,16 +352,211 @@ In Frequency Shift Keying (FSK) \cite{enwiki:1386982390}, the bit value is deter
 \subsection{Deinterleaving and Hamming (7,4) Decoding}
 Inside the \texttt{hamming-interleave.c} module, the decoding workflow can be split into two parts: block deinterleaving and Hamming (7,4) decoding.
 
-%\section{Signal Processing}
+The matrix of demodulated bits is first deinterleaved block-by-block. As the matrix is already demodulated in a column-major order, the deinterleaving process simply copies the bits into the output buffer \texttt{deinterleaved\_bits} in a row-major order - so the inverse of the process described in the encoding section (as illustrated in Figure \ref{fig:deinterleaving}).
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[>=Stealth]
+    % --- Headers ---
+    \node[anchor=south, font=\footnotesize, align=center] at (3.90, 0.56)
+      {\texttt{extracted\_bits}\\{\scriptsize (Iliffe vector matrix, $n \times 7$)}};
+    \node[anchor=south, font=\footnotesize, align=center] at (8.85, 0.56)
+      {\texttt{deinterleaved\_bits}\\{\scriptsize (1D array, 56 bits/block)}};
 
-%\section{Error Handling}
+    % --- Soft block emphasis ---
+    \fill[black!3, rounded corners=3pt] (0.98, 0.08) rectangle (5.73, -3.76);
+    \draw[black!25, rounded corners=3pt] (0.98, 0.08) rectangle (5.73, -3.76);
+
+    % Left brace with label bolck
+    \draw[decorate, decoration={brace, amplitude=4.5pt, mirror}, semithick, black!65]
+      (0.45, 0) -- (0.45, -3.68);
+    \node[rotate=90, anchor=south, font=\scriptsize, text=black!75]
+      at (0.22, -1.84) {1 block (8 codewords)};
+
+    % --- Iliffe vector ---
+    \fill[white] (1.06, 0) rectangle (1.50, -3.68);
+    \foreach \r [evaluate=\r as \ytop using {-\r*0.46},
+                 evaluate=\r as \ymid using {-\r*0.46 - 0.23}] in {0,...,7} {
+      \ifnum\r>0
+        \draw[black!30] (1.06, \ytop) -- (1.50, \ytop);
+      \fi
+      \node[anchor=east, font=\scriptsize, text=black!65] at (0.92, \ymid) {$c_{\r}$};
+      \fill[black!70] (1.28, \ymid) circle (1.1pt);
+      \draw[-{Stealth[length=3.5pt, width=2.8pt]}, black!65]
+        (1.28, \ymid) -- (2.11, \ymid);
+    }
+    \draw[semithick, black!75] (1.06, 0) rectangle (1.50, -3.68);
+
+    % Iliffe vector dots
+    \foreach \y in {0.22, 0.34, 0.46, -3.90, -4.02, -4.14} {
+      \fill[black!45] (1.28, \y) circle (0.7pt);
+    }
+
+    % --- matrix 8x7 ---
+    \fill[white]    (2.15, 0) rectangle (5.65, -3.68);
+    \fill[blue!12]  (2.15, 0) rectangle (5.65, -0.46); % p_1
+    \fill[black!7]  (2.15, -0.46) rectangle (5.65, -0.92); % p_2
+
+    % soft inner grid
+    \foreach \r in {1,...,7} {
+      \draw[black!20] (2.15, -\r*0.46) -- (5.65, -\r*0.46);
+    }
+    \foreach \c in {1,...,6} {
+      \draw[black!20] (2.15+\c*0.50, 0) -- (2.15+\c*0.50, -3.68);
+    }
+    \draw[semithick, black!75] (2.15, 0) rectangle (5.65, -3.68);
+
+    % column headers
+    \foreach \lbl/\cx in {$p_1$/2.40, $p_2$/2.90, $d_1$/3.40, $p_3$/3.90,
+                          $d_2$/4.40, $d_3$/4.90, $d_4$/5.40} {
+      \node[font=\scriptsize, text=black!85] at (\cx, 0.28) {\lbl};
+    }
+
+    % arrows from for row major interleaving
+    \draw[-{Stealth[length=4.5pt, width=3.6pt]}, thick, blue!65!black]
+      (2.35, -0.245) -- (5.45, -0.245);
+    \draw[-{Stealth[length=4.5pt, width=3.6pt]}, thick, black!50]
+      (2.35, -0.71125) -- (5.45, -0.71125);
+
+    % --- middle arrow ---
+    \draw[-{Stealth[length=5.5pt, width=4.5pt]}, thick, black!75]
+      (6.05, -1.84) -- (7.45, -1.84);
+    \node[above=3pt, font=\scriptsize\bfseries, text=black!85] at (6.75, -1.84) {Deinterleave};
+    \node[below=3pt, font=\scriptsize, text=black!60] at (6.75, -1.84) {row-major};
+
+    % --- output 1D array ---
+    \fill[blue!12] (7.80,  0.00) rectangle (9.90, -0.92);
+    \fill[black!7] (7.80, -0.92) rectangle (9.90, -1.84);
+    \fill[white]   (7.80, -1.84) rectangle (9.90, -3.68);
+
+    \foreach \ysep in {-0.92, -1.84, -2.76} {
+      \draw[black!45] (7.80, \ysep) -- (9.90, \ysep);
+    }
+    \draw[semithick, black!75] (7.80, 0) rectangle (9.90, -3.68);
+
+    % contents of 1D array
+    \node[font=\scriptsize] at (8.85, -0.46) {$p_{1,0} \dots d_{4,0}$};
+    \node[font=\scriptsize] at (8.85, -1.38) {$p_{1,1} \dots d_{4,1}$};
+    \foreach \dy in {-0.11, 0, 0.11} {
+      \fill[black!60] (8.85, -2.30+\dy) circle (0.7pt);
+    }
+    \node[font=\scriptsize] at (8.85, -3.22) {$p_{1,7} \dots d_{4,7}$};
+
+    % index labels for 1D array
+    \node[anchor=west, font=\tiny\ttfamily, text=black!55] at (9.98, -0.46) {0..6};
+    \node[anchor=west, font=\tiny\ttfamily, text=black!55] at (9.98, -1.38) {7..13};
+    \node[anchor=west, font=\tiny\ttfamily, text=black!55] at (9.98, -3.22) {49..55};
+
+    % 1D array dots
+    \foreach \y in {0.18, 0.29, 0.40, -3.86, -3.97, -4.08} {
+      \fill[black!45] (8.85, \y) circle (0.7pt);
+    }
+  \end{tikzpicture}
+  \caption{Block deinterleaving of an 8-codeword (56-bit) block from the Iliffe-vector matrix \texttt{extracted\_bits} into the linear array \texttt{deinterleaved\_bits}}
+  \label{fig:deinterleaving}
+\end{figure}
+
+After all blocks have been deinterleaved, the next step is to decode each codeword using the Hamming (7,4) decoding. Firstly, the syndrome $s^T$ is calculated by multiplying the parity-check matrix $H$ with the received codeword $c^T$:
+\begin{equation}
+  s^T_{3 \times 1} = H_{3 \times 7} \cdot c^T_{7 \times 1}, \qquad H = \begin{bmatrix}
+    1 & 0 & 1 & 0 & 1 & 0 & 1 \\
+    0 & 1 & 1 & 0 & 0 & 1 & 1 \\
+    0 & 0 & 0 & 1 & 1 & 1 & 1
+  \end{bmatrix}
+\end{equation}
+
+The special property of the Hamming (7,4) code is that the syndrome $s$ is equal to the binary representation of the index of the erroneous bit in the received codeword~$c$. If the syndrome is zero, then there are no errors in the received codeword. If the syndrome is non-zero, then it indicates which bit is erroneous and needs to be flipped to correct the codeword. After correcting any errors, the original 4-bit nibble can be extracted from the data bits of the corrected codeword.
+
+\section{Error Handling and Memory Management}
+
+The entry point of the program (\texttt{modem.c}) checks the number and combinations of command-line arguments (mutual exclusivity of \texttt{-e} and \texttt{-d}, mandatory \texttt{-o}, unknown arguments, etc.), and prints a help message to \texttt{stderr} and exits with a return code~$3$ if the arguments are invalid.
+
+Before processing the input file, the program checks if the file exists and if it is in line with the expected specifications (e.g., file size, WAV format specifications,~etc.).
+
+The output file is opened if and only if all previous checks pass and nothing in the processing of the input file fails, meaning the program will not create an empty or corrupted file.
+
+The program is designed to handle many different scenarios during the decoding process. For example, if the preamble and sync word are not found and the frame is thus empty, the program exits with a return code~$20$. If the length section of the frame is invalid (i.e., the length is not in the range of $1$ to $4096$~bytes), or if the CRC-32 checksum does not match the calculated checksum, the program exits with a return code~$21$. The program also handles the edge case where there isn't enough samples in the WAV file for the last bit of the frame, in which case the rest of the window is padded with zeros instead of reading out-of-bounds memory.
+
+Every dynamically allocated memory is freed before the program exits and handled with \texttt{NULL} checks if the allocation fails. All error messages are printed to \texttt{stderr} and the program returns specific exit codes for different error scenarios, which are documented in Table \ref{tab:error-codes}.
+
 
 \chapter{User Guide}
 
-\chapter{Conclusion}
+The application is a command-line tool that can be run in either encoding or decoding mode. The user must specify the input file, output file, and the mode of operation using command-line arguments.
 
+\section{Compilation}
+The application is written in the C programming language (standard C89) and has one external dependency (\texttt{dr\_wav.h}), that is however included in the source code and does not require any additional installation. For compilation, a C compiler is required, such as \texttt{GCC}, \texttt{MSVC} or \texttt{Clang} as well as \texttt{Make} for building the project.
+
+\subsection{Linux / macOS Systems}
+On Linux and macOS systems, the application can be compiled using the provided \texttt{Makefile} by running the following command in the terminal:
+\begin{code}{bash}{}
+  make
+\end{code}
+To clean the build artifacts, run the following:
+\begin{code}{bash}{}
+  make clean
+\end{code}
+
+\subsection{Windows Systems}
+On Windows systems, the application can be compiled using the provided \break\texttt{Makefile.win} by running the following command in the PowerShell terminal:
+\begin{code}{bash}{}
+  make -f Makefile.win
+\end{code}
+To clean the build artifacts, run the following:
+\begin{code}{bash}{}
+  make -f Makefile.win clean
+\end{code}
+
+\section{Usage}
+The application can be run in either encoding or decoding mode. The user must specify the input file, output file, and the mode of operation using command-line arguments, specifically \texttt{-e} for encoding and \texttt{-d} for decoding. The output file must be specified using the \texttt{-o} argument. The files  themselves are specified as arguments right after the flags.
+
+\subsection{Encoding Mode}
+In encoding mode, the application takes an input file of virtually any format and encodes it into a WAV file. The user must specify the input file using the \texttt{-e} flag and the output file using the \texttt{-o} flag. The encoding mode can be invoked, for example, with the following command:
+\begin{code}{bash}{}
+  ./modem.exe -e input_file.png -o output.wav
+\end{code}
+See Listing~\ref{lst:encoding-example} for a full example in the terminal.
+\subsection{Decoding Mode}
+In decoding mode, the application takes an input WAV file and decodes it back into a data file of a specified format. The user must specify the input WAV file using the \texttt{-d} flag and the output file using the \texttt{-o} flag. The decoding mode can be invoked, for example, with the following command:
+\begin{code}{bash}{}
+  ./modem.exe -d input.wav -o output_file.png
+\end{code}
+See Listing~\ref{lst:decoding-example} for a full example in the terminal.
+
+\chapter{Conclusion}
+Within the scope of this project, I designed and implemented a simple acoustic modem that can encode and decode data files into audio signals and vice versa. My primary goal was to not only implement the required functionality within the assignment specifications, but also to learn and understand some concepts of digital signal processing.
+
+In the process of developing the application, I leaned on several concepts being covered in the Theoretical Computer Science (KIV/TI) course running in parallel with this course, specifically the topics of Hamming codes, error detection and correction.
+
+The project was the most interesting and I definitely learned many new things, especially in the area of digital signal processing, which I had no prior experience with. I also learned a lot about the C programming language and low-level programming in general, as well as how to use the \LaTeX{} typesetting system for writing technical documentation.
+
+I hope that the project fulfills the requirements and shows that I have learned the foundations of low-level programming.
 
 \appendix
+\chapter{Tables}
+\begin{table}[ht]
+  \centering
+  \caption{Overview of program return codes and corresponding output messages}
+  \label{tab:error-codes}
+  \footnotesize
+  \begin{tabular}{c l p{6.2cm}}
+    \toprule[1.5pt]
+    \textbf{Code} & \textbf{Output message} & \textbf{Condition} \\
+    \midrule
+    \texttt{0}  & \textit{Encoded/Decoded summary}    & Successful execution (printed to \texttt{stdout}). \\
+    \texttt{1}  & \texttt{Input file not found!}      & Input file specified via \texttt{-e} or \texttt{-d} does not exist. \\
+    \texttt{2}  & \texttt{Invalid output destination!} & Output path does not exist or cannot be written to (e.g., a directory). \\
+    \texttt{3}  & \textit{Usage / help message}       & Invalid arguments (missing or combined \texttt{-e}/\texttt{-d}, or missing \texttt{-o}). \\
+    \texttt{4}  & \texttt{Invalid input size!}        & Input file in \texttt{-e} mode is empty or larger than 4\,096\,B. \\
+    \addlinespace
+    \texttt{10} & \texttt{Unsupported WAV format!}    & WAV parameters do not match mono, 44\,100\,Hz, 16-bit signed PCM. \\
+    \texttt{11} & \texttt{Invalid WAV file!}          & Input is not a valid WAV file or contains zero samples. \\
+    \addlinespace
+    \texttt{20} & \texttt{No signal detected!}        & No valid frame was found in the recording. \\
+    \texttt{21} & \texttt{Corrupted data!}            & CRC-32 mismatch, decoded length outside 1--4\,096\,B, or truncated frame. \\
+    \bottomrule[1.5pt]
+  \end{tabular}
+\end{table}
+
 \chapter{Figures}
 \begin{figure}[!ht]
   \centering
@@ -456,8 +651,121 @@ Inside the \texttt{hamming-interleave.c} module, the decoding workflow can be sp
   \label{fig:frame}
 \end{figure}
 
+\begin{figure}[!htbp]
+  \centering
+  \begin{tikzpicture}[
+    stepbox/.style={
+      draw=black,
+      semithick,
+      minimum width=3.9cm,
+      minimum height=1.25cm,
+      align=center,
+      font=\footnotesize,
+      inner sep=4pt
+    },
+    flow/.style={
+      -{Stealth[length=5.5pt, width=4.5pt]},
+      semithick
+    }
+  ]
+    \node[stepbox] (n1)  at (0, 0)         {Input file};
+    \node[stepbox] (n2)  at (4.7, 0)       {\texttt{modem.c}\\(argument parsing)};
+    \node[stepbox] (n3)  at (9.4, 0)       {\texttt{encoder.c}\\(file loading)};
+    \node[stepbox] (n4)  at (9.4, -2.05)   {\texttt{crc-32.c}\\(CRC-32 checksum)};
+    \node[stepbox] (n5)  at (9.4, -4.10)   {\texttt{encoder.c}\\(bit extraction)};
+    \node[stepbox] (n6)  at (9.4, -6.15)   {\texttt{matrix.c}\\(matrix creation)};
+    \node[stepbox] (n7)  at (4.7, -6.15)   {\texttt{hamming-interleave.c}\\(Hamming (7,4))};
+    \node[stepbox] (n8)  at (0, -6.15)     {\texttt{hamming-interleave.c}\\(interleaving)};
+    \node[stepbox] (n9)  at (0, -4.10)     {\texttt{encoder.c}\\(frame assembly)};
+    \node[stepbox] (n10) at (0, -2.05)     {\texttt{dsp.c}\\(FSK modulation)};
+    \node[stepbox] (n11) at (4.7, -2.05)   {\texttt{wav-io.c}\\(\texttt{dr\_wav} write)};
+    \node[stepbox] (n12) at (4.7, -4.10)   {Output WAV file};
+
+    \draw[flow] (n1)  -- (n2);
+    \draw[flow] (n2)  -- (n3);
+    \draw[flow] (n3)  -- (n4);
+    \draw[flow] (n4)  -- (n5);
+    \draw[flow] (n5)  -- (n6);
+    \draw[flow] (n6)  -- (n7);
+    \draw[flow] (n7)  -- (n8);
+    \draw[flow] (n8)  -- (n9);
+    \draw[flow] (n9)  -- (n10);
+    \draw[flow] (n10) -- (n11);
+    \draw[flow] (n11) -- (n12);
+  \end{tikzpicture}
+  \caption{Encoding pipeline}
+  \label{fig:encoding-pipeline}
+\end{figure}
+
+\begin{figure}[!htbp]
+  \centering
+  \begin{tikzpicture}[
+    stepbox/.style={
+      draw=black,
+      semithick,
+      minimum width=3.9cm,
+      minimum height=1.25cm,
+      align=center,
+      font=\footnotesize,
+      inner sep=4pt
+    },
+    flow/.style={
+      -{Stealth[length=5.5pt, width=4.5pt]},
+      semithick
+    }
+  ]
+    \node[stepbox] (n1)  at (0, 0)         {Input WAV file};
+    \node[stepbox] (n2)  at (4.7, 0)       {\texttt{modem.c}\\(argument parsing)};
+    \node[stepbox] (n3)  at (9.4, 0)       {\texttt{wav-io.c}\\(\texttt{dr\_wav} read)};
+    \node[stepbox] (n4)  at (9.4, -2.05)   {\texttt{decoder.c}\\(frame sync)};
+    \node[stepbox] (n5)  at (9.4, -4.10)   {\texttt{decoder.c}\\(length extraction)};
+    \node[stepbox] (n6)  at (9.4, -6.15)   {\texttt{dsp.c}\\(Goertzel demod.)};
+    \node[stepbox] (n7)  at (4.7, -6.15)   {\texttt{hamming-interleave.c}\\(deinterleaving)};
+    \node[stepbox] (n8)  at (0, -6.15)     {\texttt{hamming-interleave.c}\\(Hamming (7,4))};
+    \node[stepbox] (n9)  at (0, -4.10)     {\texttt{decoder.c}\\(byte packing)};
+    \node[stepbox] (n10) at (0, -2.05)     {\texttt{crc-32.c}\\(CRC-32 check)};
+    \node[stepbox] (n11) at (4.7, -2.05)   {\texttt{decoder.c}\\(file writing)};
+    \node[stepbox] (n12) at (4.7, -4.10)   {Output data file};
+
+    \draw[flow] (n1)  -- (n2);
+    \draw[flow] (n2)  -- (n3);
+    \draw[flow] (n3)  -- (n4);
+    \draw[flow] (n4)  -- (n5);
+    \draw[flow] (n5)  -- (n6);
+    \draw[flow] (n6)  -- (n7);
+    \draw[flow] (n7)  -- (n8);
+    \draw[flow] (n8)  -- (n9);
+    \draw[flow] (n9)  -- (n10);
+    \draw[flow] (n10) -- (n11);
+    \draw[flow] (n11) -- (n12);
+  \end{tikzpicture}
+  \caption{Decoding pipeline}
+  \label{fig:decoding-pipeline}
+\end{figure}
+
+\chapter{Listings}
+
+\setuxprompt{christoph1j2@Desktop}{~/acoustic-modem}
+\begin{console}{Example of encoding a file in the terminal\label{lst:encoding-example}}
+`\uxprompt`./modem.exe -e input_file.png -o output.wav
+Encoded 2048 B into 289.20 s of audio.
+`\uxprompt`echo $?
+0
+`\uxprompt`
+\end{console}
+
+\setuxprompt{christoph1j2@Desktop}{~/acoustic-modem}
+\begin{console}{Example of decoding a WAV recording in the terminal\label{lst:decoding-example}}
+`\uxprompt`./modem.exe -d input.wav -o output_file.png
+Decoded 2048 B from 289.20 s of audio.
+`\uxprompt`echo $?
+0
+`\uxprompt`
+\end{console}
+
 \backmatter
 \printbibliography
+\listoftables
 \listoffigures
 \listoflistings
 
