@@ -1,6 +1,6 @@
 /* crc-32.c */
 
-#include "crc-32.h"
+#include "../headers/crc-32.h"
 
 unsigned long calculate_crc32(const unsigned char *data, int length)
 {

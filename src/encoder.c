@@ -3,12 +3,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "encoder.h"
-#include "crc-32.h"
-#include "hamming-interleave.h"
-#include "dsp.h"
-#include "wav-io.h"
-#include "constants.h"
+#include "../headers/encoder.h"
+#include "../headers/crc-32.h"
+#include "../headers/hamming-interleave.h"
+#include "../headers/dsp.h"
+#include "../headers/wav-io.h"
+#include "../headers/constants.h"
 
 #define SYNC 0x2DD4
 

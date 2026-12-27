@@ -3,9 +3,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "hamming-interleave.h"
-#include "matrix.h"
-#include "constants.h"
+#include "../headers/hamming-interleave.h"
+#include "../headers/matrix.h"
+#include "../headers/constants.h"
 
 #define PARITY_BIT_COUNT 3 /* parity bit count */
 

@@ -1,7 +1,7 @@
 /* matrix.c */
 
 #include <stdlib.h>
-#include "matrix.h"
+#include "../headers/matrix.h"
 
 void matrix_free(matrix **pm)
 {

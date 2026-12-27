@@ -3,6 +3,9 @@
 #ifndef __MATRIX_H__
 #define __MATRIX_H__
 
+/**
+ * @brief Matrix structure (Iliffe vector)
+ */
 typedef struct
 {
     unsigned int rows, cols;

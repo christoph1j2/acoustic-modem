@@ -3,8 +3,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "encoder.h"
-#include "decoder.h"
+#include "../headers/encoder.h"
+#include "../headers/decoder.h"
 
 /**
  * @brief Prints usage instructions to stderr.

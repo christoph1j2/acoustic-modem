@@ -3,13 +3,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "decoder.h"
-#include "wav-io.h"
-#include "dsp.h"
-#include "matrix.h"
-#include "hamming-interleave.h"
-#include "crc-32.h"
-#include "constants.h"
+#include "../headers/decoder.h"
+#include "../headers/wav-io.h"
+#include "../headers/dsp.h"
+#include "../headers/matrix.h"
+#include "../headers/hamming-interleave.h"
+#include "../headers/crc-32.h"
+#include "../headers/constants.h"
 
 #define PREAMBLE_SYNC_BIT_COUNT 48
 #define ROUGH_SAMPLE_JUMP 49
